@@ -1,10 +1,11 @@
 # Samen ERP Positioning Strategy
 
-> **Status note (2026-11-21).** This is target positioning, not a live feature
-> inventory. The tested HuggingFace BYOK kernel ships, but the host settings/key
-> flow, daily sweep, prompt-log writes, HF embeddings and in-workflow AI UI are not
-> wired; SSO/SAML, monitoring, backups/PITR, plan-based limits, audit export,
-> residency and white-label are named shells. See `README.md` for the claim set.
+> **Status note (2026-11-28).** This is target positioning, not a live feature
+> inventory. The tested HuggingFace BYOK kernel, host settings/key flow, daily
+> sweep, and feature-extraction embedder ship; prompt-log writes and in-workflow
+> AI UI are not wired; SSO/SAML, monitoring, backups/PITR, plan-based limits,
+> audit export, residency and white-label are named shells. See `README.md` for
+> the claim set.
 > Market sizing, pricing and phase timelines are targets, not results.
 
 ## Executive Summary
@@ -38,11 +39,11 @@ Samen ERP is an open-source ERP with an AI-native kernel, designed for developer
 ### Live vs shell (AI and enterprise)
 
 - **Live:** kernel BYOK AES-256-GCM key storage, token validation, completion/SSE,
-  the `/settings/huggingface` connect/validate/revoke flow, the daily credential
-  sweep, and usage analytics over supplied logs; PII vault, crypto-shred,
-  hash-chained audit and audit-on-write.
-- **Not live:** `PromptLog` writes, HuggingFace embeddings provider, and in-workflow
-  AI UI.
+  the HuggingFace feature-extraction embedder, the `/settings/huggingface`
+  connect/validate/revoke flow, the daily credential sweep, and usage analytics
+  over supplied logs; PII vault, crypto-shred, hash-chained audit and
+  audit-on-write.
+- **Not live:** `PromptLog` writes and in-workflow AI UI.
 - **Enterprise shells:** SSO/SAML, monitoring, backups/PITR, plan-based API/AI limits,
   customer audit-log export, data residency and white-label branding.
 
@@ -105,7 +106,7 @@ Samen ERP is an open-source ERP with an AI-native kernel, designed for developer
 ### Key Messages
 
 1. **Own your data** — Self-host on your infrastructure, no vendor lock-in
-2. **AI, governed by construction** — tested HuggingFace BYOK kernel and no-PII-egress chokepoint; the host key flow and in-workflow AI UI are the next milestone
+2. **AI, governed by construction** — tested HuggingFace BYOK kernel, host key flow, real embeddings adapter, and no-PII-egress chokepoint; in-workflow AI UI is the next milestone
 3. **Developer-friendly** — Elixir/Phoenix, modern stack, versioned JSON:API
 4. **Verify everything** — 425 sabotages and generative proof; verification, not a no-bug guarantee
 5. **Scale with you** — From 10 to 200 employees, free to enterprise
@@ -160,7 +161,7 @@ Samen ERP is an open-source ERP with an AI-native kernel, designed for developer
 - **Enterprise** — $100/user/month; unlimited API calls (target, unenforced)
 
 ### AI Features (target)
-- **Bring your own HuggingFace key** — host key flow and credential sweep are not wired; this is a target, not a billable feature.
+- **Bring your own HuggingFace key** — the host key flow, credential sweep, and feature-extraction embedder are wired; usage-priced billing remains a target.
 - **Usage-based** — target: $0.0001 per 1K tokens (pass-through pricing); no metered AI billing is wired.
 
 ## Success Metrics

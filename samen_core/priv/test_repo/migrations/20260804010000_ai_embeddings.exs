@@ -23,9 +23,9 @@ defmodule SamenCore.TestRepo.Migrations.AiEmbeddings do
     * `aie_source_resource`/`aie_source_id`/`aie_field` — what was embedded (the resource
       module, the source row id, the declared embeddable field). NEVER the source TEXT: a
       vector is one-way, but we still persist no plaintext beside it.
-    * `aie_embedding vector(64)` — the vector. `64` MUST equal
-      `Samen.AI.Embedder.Deterministic.dim/0` (kept in one place there; drift would fail the
-      insert cast).
+    * `aie_embedding` — the vector. This historical create used `vector(64)`; it is widened
+      to `vector(384)` by `20261128130000_widen_ai_embedding_to_384.exs` so the keyless
+      deterministic embedder and the default HuggingFace model share one width.
 
   The unique index on `(org_id, source_resource, source_id, field)` makes re-embedding a row
   idempotent (embed-on-write upserts the vector). The HNSW index (`vector_l2_ops`) is the
@@ -44,7 +44,7 @@ defmodule SamenCore.TestRepo.Migrations.AiEmbeddings do
       add(:aie_source_resource, :text, null: false)
       add(:aie_source_id, :text, null: false)
       add(:aie_field, :text, null: false)
-      # vector(64) — MUST match Samen.AI.Embedder.Deterministic.dim/0.
+      # Historical initial width; widened to 384 by the follow-on migration.
       add(:aie_embedding, :vector, null: false, size: 64)
       add(:aie_inserted_at, :utc_datetime_usec, null: false)
       add(:aie_updated_at, :utc_datetime_usec, null: false)
@@ -52,7 +52,9 @@ defmodule SamenCore.TestRepo.Migrations.AiEmbeddings do
 
     # One vector per (org, source resource, source row, field) — embed-on-write upserts.
     create(
-      unique_index(:aie_embedding, [:aie_org_id, :aie_source_resource, :aie_source_id, :aie_field],
+      unique_index(
+        :aie_embedding,
+        [:aie_org_id, :aie_source_resource, :aie_source_id, :aie_field],
         name: :aie_embedding_source_uidx
       )
     )

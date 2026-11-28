@@ -1,21 +1,20 @@
-> **Implementation status (2026-11-21 audit).** This is the design blueprint the
+> **Implementation status (2026-11-28 audit).** This is the design blueprint the
 > kernel's HuggingFace BYOK core was built from, not a shipped host integration.
 > **Shipped and tested** (`samen_core/test/ai_test.exs` +
-> `ai_streaming_integration_test.exs`): AES-256-GCM key crypto
-> (`Samen.Scopes.Ai.Crypto`), token validation
-> (`Samen.Scopes.Ai.TokenValidator`), text generation
-> (`Samen.Scopes.Ai.Client`), SSE streaming (`Samen.Scopes.Ai.Streamer`), the
-> `ApiKey`/`PromptLog` resources, usage analytics (`Samen.Scopes.Ai.Analytics`),
-> and the `Samen.AI.Provider.HuggingFace` adapter (`complete/2` only; `embed/2`
-> returns `{:error, :not_implemented}`). **Wired:** `/settings/huggingface`
-> validates keys through `TokenValidator`, encrypts and persists them as `ApiKey`
-> rows, reloads them with aggregated usage, and revokes on demand; the daily
-> `VerifyCredentialsWorker` sweeps active rows, clears revoked secrets, and
-> broadcasts the revocation to the tenant settings topic. **Still not wired:**
-> nothing writes `PromptLog` rows, so usage shows only supplied logs, and the
-> HuggingFace embeddings provider remains unimplemented. Every `MyApp.*` snippet
-> below is illustrative: the shipped modules use `Samen.Scopes.Ai.HttpAdapter`
-> and Ash resources, not Req/Finch/Ecto.
+> `ai_streaming_integration_test.exs` + the focused HuggingFace provider/embeddings
+> tests): AES-256-GCM key crypto (`Samen.Scopes.Ai.Crypto`), token validation
+> (`Samen.Scopes.Ai.TokenValidator`), text generation (`Samen.Scopes.Ai.Client`),
+> SSE streaming (`Samen.Scopes.Ai.Streamer`), the `ApiKey`/`PromptLog` resources,
+> usage analytics (`Samen.Scopes.Ai.Analytics`), and the
+> `Samen.AI.Provider.HuggingFace` adapter (`complete/2` and the real feature-extraction
+> `embed/2`). **Wired:** `/settings/huggingface` validates keys through
+> `TokenValidator`, encrypts and persists them as `ApiKey` rows, reloads them with
+> aggregated usage, and revokes on demand; the daily `VerifyCredentialsWorker`
+> sweeps active rows, clears revoked secrets, and broadcasts the revocation to the
+> tenant settings topic. **Still not wired:** nothing writes `PromptLog` rows, so
+> usage shows only supplied logs. Every `MyApp.*` snippet below is illustrative:
+> the shipped modules use `Samen.Scopes.Ai.HttpAdapter` and Ash resources, not
+> Req/Finch/Ecto.
 
 Tenants are **bringing their own Hugging Face API keys**, your application acts as an agent executing AI tasks on their behalf using their infrastructure and quota. This drastically reduces your operational costs and shifts liability, but it requires highly secure credential management and robust validation.
 

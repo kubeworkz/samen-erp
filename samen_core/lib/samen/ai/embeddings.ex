@@ -102,7 +102,14 @@ defmodule Samen.AI.Embeddings do
       Enum.reduce_while(fields, {:ok, 0}, fn field, {:ok, n} ->
         text = Map.get(record, field)
 
-        case embed_field(scope, resource, source_id, field, text, Keyword.put(opts, :org_id, org_id)) do
+        case embed_field(
+               scope,
+               resource,
+               source_id,
+               field,
+               text,
+               Keyword.put(opts, :org_id, org_id)
+             ) do
           {:ok, _} -> {:cont, {:ok, n + 1}}
           {:error, _} = err -> {:halt, err}
         end
@@ -131,7 +138,18 @@ defmodule Samen.AI.Embeddings do
       # is non-PII by construction; `snippet_of/1` is the belt (stores only a `vt_`-free
       # binary excerpt, `nil` otherwise) — the Hit is self-describing, masking-safe (T152).
       model = model_identifier({embedder, config})
-      store_vector(repo_for(opts), org_id, resource, source_id, field, vector, snippet_of(text), model)
+
+      store_vector(
+        repo_for(opts),
+        org_id,
+        resource,
+        source_id,
+        field,
+        vector,
+        snippet_of(text),
+        model
+      )
+
       {:ok, vector}
     else
       {:error, _} = err -> err
@@ -142,9 +160,10 @@ defmodule Samen.AI.Embeddings do
   @doc """
   T186: the model identifier that produced (or would produce) an embedding — the value stamped
   into `aie_model` and the drift-detection key `stale_rows/2` compares against. Reads
-  `Map.get(config, :model)` first (the standard `Samen.AI.Provider` config convention: an
-  adapter's `config` map carries an explicit `:model` string), falling back to
-  `inspect(module)` when the resolved provider has no `:model` config key at all — e.g.
+  an embeddings-specific `:embedding_model` / `:embed_model` / `:model_id` first, then the
+  standard `Samen.AI.Provider` `:model` key (an adapter's `config` map carries an explicit
+  model string), falling back to `inspect(module)` when the resolved provider has no model
+  config key at all — e.g.
   `Samen.AI.Embedder.Deterministic`, whose keyless hash projection has no model NAME but is
   still a distinct, versionable engine (module identity IS its version). Either way the
   identifier is stable and content-free (never a vector, never source text) — it only ever
@@ -152,10 +171,19 @@ defmodule Samen.AI.Embeddings do
   """
   @spec model_identifier({module(), map()}) :: String.t()
   def model_identifier({module, config}) when is_atom(module) and is_map(config) do
-    case Map.get(config, :model) do
-      model when is_binary(model) and model != "" -> model
-      _ -> inspect(module)
-    end
+    # Embedding adapters use the same model-config convention as completion
+    # adapters, with an embeddings-specific override first. Reading all four
+    # keys here keeps the `aie_model` stamp aligned with the model the adapter
+    # actually called (drift detection must compare against the real model).
+    configured =
+      Enum.find_value([:embedding_model, :embed_model, :model_id, :model], fn key ->
+        case Map.get(config, key) do
+          model when is_binary(model) and model != "" -> model
+          _ -> nil
+        end
+      end)
+
+    configured || inspect(module)
   end
 
   @doc """

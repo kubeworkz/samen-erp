@@ -1,8 +1,8 @@
 # Samen ERP Competitive Analysis
 
-> **Status note (2026-11-21).** The Samen column follows the README's live-vs-shell
+> **Status note (2026-11-28).** The Samen column follows the README's live-vs-shell
 > split, not an aspirational feature list. "Core only" means the kernel ships but the
-> host key flow or UI is unwired; "shell only" means the module is compile-listed but
+> in-workflow UI is unwired; "shell only" means the module is compile-listed but
 > unmounted. Competitor cells mix latest public disclosures, labeled estimates and
 > `Not disclosed`; cost figures and market sizing are estimates, not audited figures.
 
@@ -79,15 +79,15 @@ Manufacturing, HR and CRM/Billing/Support are live; eCommerce is not a shipped s
 | Feature | Samen | NetSuite | Odoo | ERPNext |
 |---|---|---|---|---|
 | AI Text Generation | ⚠️ Core only | ❌ Limited | ❌ | ❌ |
-| AI Embeddings | ⚠️ Keyless only | ❌ | ❌ | ❌ |
+| AI Embeddings | ⚠️ Keyless + BYOK adapter | ❌ | ❌ | ❌ |
 | AI in Workflows | ⚠️ Kernel verbs only | ⚠️ Oracle AI | ❌ | ❌ |
 | Custom AI Models | ⚠️ Registry only | ❌ | ❌ | ❌ |
 | AI Usage Tracking | ⚠️ Needs PromptLog writes | ❌ | ❌ | ❌ |
 
 **Verdict: Kernel lead, host gap** — the tested AI plane (BYOK crypto, token validation,
-the `/settings/huggingface` key flow, the daily sweep, completion/SSE, no-PII-egress
-chokepoint, kernel verbs) is real, but prompt-log writes, HF embeddings and
-in-workflow UI are not wired. Not a shipping AI feature yet.
+the `/settings/huggingface` key flow, the daily sweep, completion/SSE, the real
+HuggingFace embeddings adapter, no-PII-egress chokepoint, kernel verbs) is real, but
+prompt-log writes and in-workflow UI are not wired. Not a shipping AI feature yet.
 
 ### 3. Deployment Options
 

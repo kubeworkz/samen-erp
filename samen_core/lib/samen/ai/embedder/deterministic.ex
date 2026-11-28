@@ -8,7 +8,7 @@ defmodule Samen.AI.Embedder.Deterministic do
 
   ## Deterministic hashing embedder (same text ⇒ same vector)
 
-  `embed/2` projects each sealed segment to a fixed-dimension (`dim/0 = #{64}`) vector by a
+  `embed/2` projects each sealed segment to a fixed-dimension (`dim/0 = 384`) vector by a
   stable bag-of-tokens hash: each whitespace token is SHA-256-hashed into a bucket in
   `0..dim-1` with a signed contribution, then the vector is L2-normalized. There is NO
   semantic quality (that is the `SAMEN_AI_LIVE=1` lane against a real embeddings model) — but
@@ -37,12 +37,13 @@ defmodule Samen.AI.Embedder.Deterministic do
 
   alias Samen.AI.MaskedPayload
 
-  # The fixed embedding dimension. Deferred to T67 per ADR-043 §11 — 64 is small enough to keep
-  # CI fast and the `aie_embedding.aie_embedding vector(64)` column tight, wide enough that the
-  # per-token bucket projection separates distinct documents. The `Samen.AI.Embeddings`
-  # migration MUST match this (`vector(#{64})`); `dim/0` is the single source of truth both
-  # read, so the column width and the embedder can never silently drift.
-  @dim 64
+  # The fixed embedding dimension. 384 matches the default live HuggingFace
+  # feature-extraction model (`sentence-transformers/all-MiniLM-L6-v2`), so the
+  # keyless CI lane and the BYOK live lane share one `aie_embedding` width. The
+  # `Samen.AI.Embeddings` migration MUST match this (`vector(384)`); `dim/0` is
+  # the single source of truth both read, so the column width and the embedder
+  # can never silently drift.
+  @dim 384
 
   @doc "The fixed embedding dimension (the single source of truth for the vector column width)."
   @spec dim() :: pos_integer()

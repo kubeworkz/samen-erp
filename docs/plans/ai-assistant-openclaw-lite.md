@@ -5,14 +5,14 @@
 **Source ref:** https://github.com/lotsoftick/openclaw_client (React19/Vite/Express/SQLite multi-agent streaming chat)
 **Host:** `samenerp` adopts; kernel lives in `samen_core` + `samen_web` (framework-first, ≈0 LOC per vertical)
 
-> **Current HF state (2026-11-21 audit).** The kernel BYOK core is shipped and
+> **Current HF state (2026-11-28 audit).** The kernel BYOK core is shipped and
 > tested (`samen_core/lib/samen/scopes/ai/*`, `Samen.AI.Provider.HuggingFace`),
-> but the host key flow is not: `/settings/huggingface` only shows success
-> messages (no validate/encrypt/persist/load, zeroed usage), the daily
-> `VerifyCredentialsWorker` is a scheduled no-op (`get_tenants_with_hf_keys/0`
-> returns `[]`), and nothing writes `PromptLog` rows. This plan treats wiring
-> those seams as P1 prerequisites, not existing leverage. See `README.md` and
-> `docs/ai-integration.md`.
+> the `/settings/huggingface` flow validates/encrypts/persists/reloads/revokes
+> `ApiKey` rows, the daily `VerifyCredentialsWorker` sweeps real active rows and
+> broadcasts revocations, and the adapter's `embed/2` uses HF feature extraction.
+> Nothing writes `PromptLog` rows yet, so usage only reflects supplied logs. This
+> plan treats prompt-log writes and the assistant UI as P1 work, not existing
+> leverage. See `README.md` and `docs/ai-integration.md`.
 
 ## 1. Goal
 

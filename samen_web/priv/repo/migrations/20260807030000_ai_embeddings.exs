@@ -15,9 +15,10 @@ defmodule Samen.WebTest.Repo.Migrations.AiEmbeddings do
 
   ## `aie_embedding` — org-scoped vector rows (plain Ecto, the `Samen.AuditEvent` idiom)
 
-  A DERIVED index table (not a tenant-facing Ash resource). `aie_embedding vector(64)` MUST
-  match `Samen.AI.Embedder.Deterministic.dim/0` (the keyless :test-only embedder T78's KB
-  suggestion/deflection tests exercise). `aie_snippet` (T152) is the self-describing Hit
+  A DERIVED index table (not a tenant-facing Ash resource). This historical create used
+  `vector(64)`; `20261128130000_widen_ai_embedding_to_384.exs` widens it to match
+  `Samen.AI.Embedder.Deterministic.dim/0` and the default HuggingFace model. `aie_snippet`
+  (T152) is the self-describing Hit
   excerpt — masking-safe by construction (an embedded field is non-PII by construction, see
   the samen_core migration's moduledoc for the full argument).
   """
@@ -32,7 +33,7 @@ defmodule Samen.WebTest.Repo.Migrations.AiEmbeddings do
       add(:aie_source_resource, :text, null: false)
       add(:aie_source_id, :text, null: false)
       add(:aie_field, :text, null: false)
-      # vector(64) — MUST match Samen.AI.Embedder.Deterministic.dim/0.
+      # Historical initial width; widened to 384 by the follow-up migration.
       add(:aie_embedding, :vector, null: false, size: 64)
       add(:aie_snippet, :text)
       add(:aie_inserted_at, :utc_datetime_usec, null: false)
@@ -40,7 +41,9 @@ defmodule Samen.WebTest.Repo.Migrations.AiEmbeddings do
     end
 
     create(
-      unique_index(:aie_embedding, [:aie_org_id, :aie_source_resource, :aie_source_id, :aie_field],
+      unique_index(
+        :aie_embedding,
+        [:aie_org_id, :aie_source_resource, :aie_source_id, :aie_field],
         name: :aie_embedding_source_uidx
       )
     )
