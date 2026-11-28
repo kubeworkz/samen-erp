@@ -160,6 +160,9 @@ defmodule Samen.Scopes.Ai.VerifyCredentialsWorker do
   # -- Private functions -------------------------------------------------------
 
   defp get_tenants_with_hf_keys do
+    # authz-scope: system BYOK credential sweep — cross-org BY DESIGN (the maintenance
+    # worker walks EVERY tenant's active HuggingFace key; no actor or org exists on this
+    # path, and the rows are only validated/revoked in-process, never rendered to a plane)
     ApiKey
     |> Ash.Query.filter(status == :active)
     |> Ash.read!(authorize?: false)
