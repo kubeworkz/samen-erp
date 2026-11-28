@@ -78,50 +78,50 @@ defmodule Samen.AI.Provider.HuggingFace do
   # One vector per sealed segment, in input order. The transport seam mirrors
   # `complete/2` so a host/test can inject a Finch/cassette adapter without
   # changing the call site.
-  defp dispatch_embedding(%MaskedPayload{segments: []}, _api_key, _config) do
-    :erlang.garbage_collect()
-    {:ok, []}
-  end
-
   defp dispatch_embedding(%MaskedPayload{} = payload, api_key, config) do
-    model = embedding_model(config)
-
-    url =
-      "#{@hf_router_url}/hf-inference/models/#{model}/pipeline/feature-extraction"
-
-    texts = Enum.map(payload.segments, &to_string/1)
-
-    headers = [
-      {"Authorization", "Bearer #{api_key}"},
-      {"Content-Type", "application/json"}
-    ]
-
-    body = Jason.encode!(embedding_body(texts, config))
-    http_opts = [timeout: 30_000, connect_timeout: 5_000]
-
-    try do
-      res =
-        case Map.get(config, :transport) do
-          fun when is_function(fun, 1) ->
-            fun.(%{
-              url: url,
-              headers: headers,
-              body: body,
-              api_key: api_key,
-              model: model
-            })
-
-          _ ->
-            HttpAdapter.post(url, headers, body, http_opts)
-        end
-
-      embedding_result(res, length(texts))
-    rescue
-      _ -> {:error, {:provider_error, :hugging_face}}
-    after
-      # Same in-memory-key hygiene as `complete/2`: the decrypted BYOK key is
-      # short-lived and must not linger in this process after dispatch.
+    if payload.segments == [] do
       :erlang.garbage_collect()
+      {:ok, []}
+    else
+      model = embedding_model(config)
+
+      url =
+        "#{@hf_router_url}/hf-inference/models/#{model}/pipeline/feature-extraction"
+
+      texts = Enum.map(payload.segments, &to_string/1)
+
+      headers = [
+        {"Authorization", "Bearer #{api_key}"},
+        {"Content-Type", "application/json"}
+      ]
+
+      body = Jason.encode!(embedding_body(texts, config))
+      http_opts = [timeout: 30_000, connect_timeout: 5_000]
+
+      try do
+        res =
+          case Map.get(config, :transport) do
+            fun when is_function(fun, 1) ->
+              fun.(%{
+                url: url,
+                headers: headers,
+                body: body,
+                api_key: api_key,
+                model: model
+              })
+
+            _ ->
+              HttpAdapter.post(url, headers, body, http_opts)
+          end
+
+        embedding_result(res, length(texts))
+      rescue
+        _ -> {:error, {:provider_error, :hugging_face}}
+      after
+        # Same in-memory-key hygiene as `complete/2`: the decrypted BYOK key is
+        # short-lived and must not linger in this process after dispatch.
+        :erlang.garbage_collect()
+      end
     end
   end
 
