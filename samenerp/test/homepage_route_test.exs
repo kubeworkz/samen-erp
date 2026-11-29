@@ -100,7 +100,7 @@ defmodule Samenerp.HomepageRouteTest do
 
     # The verifiable shape of the page, so a failure names what is missing rather
     # than only "bytes differ".
-    assert conn.resp_body =~ "<title>SamenERP — bend it to your business. It won't break.</title>",
+    assert conn.resp_body =~ "<title>SamenERP - bend it to your business. It won't break.</title>",
            "GET / served bytes but not the marketing title"
 
     assert conn |> Plug.Conn.get_resp_header("content-type") |> hd() =~ "text/html",
