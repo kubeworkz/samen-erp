@@ -13,7 +13,8 @@
 #   smoke/secrets gates, automatic rollback — stays in scripts/deploy-prod.sh, which runs on the
 #   server. This script only performs the ssh the workflow would perform, plus the gate check.
 #
-#   ssh ubuntu@65.109.232.89 "TARGET_SHA=<sha> bash -s" < scripts/deploy-prod.sh
+#   git show <sha>:scripts/deploy-prod.sh | ssh ubuntu@65.109.232.89 "TARGET_SHA=<sha> bash -s"
+#   (the script comes from the TARGET COMMIT, not the working copy — see LINE ENDINGS below)
 #
 # THE GATE (fail-honest: the deploy REFUSES to run without one of these two)
 #   default       CI must have ALREADY passed for that exact SHA. Read from the GitHub API, which
@@ -42,6 +43,14 @@
 #
 #   A narrowed run is never dressed up as the full gate: ci.sh labels its verdict `TIER SUBSET`,
 #   and this script logs which tiers were skipped and on what basis they could be skipped.
+#
+# LINE ENDINGS (why the script does not come from the working copy)
+#   deploy-prod.sh reaches the server on STDIN, so the server's bash parses those bytes verbatim.
+#   A CRLF checkout — `core.autocrlf=true` on Windows — makes `set -o pipefail\r` fail before
+#   anything is synced: "set: pipefail\r: invalid option name". So the bytes sent are read from the
+#   TARGET COMMIT's blob (`git show <sha>:scripts/deploy-prod.sh`), not from the working copy, and
+#   any CR is stripped before they go out. The runner-less path therefore does not depend on the
+#   operator's line-ending settings, and a dirty local copy can never be what gets deployed.
 #
 # NOT VERIFIED BY THIS SCRIPT: deploy-prod.sh's own server-side gates (health, migrations, smoke,
 #   secrets) and its rollback. Those still run and still decide — this script adds no trust in them.
@@ -291,13 +300,31 @@ fi
 log "deploying $SHORT to $HOST via scripts/deploy-prod.sh (server-side build/gates/rollback)"
 if [ "$DRY_RUN" -eq 1 ]; then
   log "--dry-run: stopping before ssh. Would run:"
-  printf '  ssh %s %s "TARGET_SHA=%s bash -s" < scripts/deploy-prod.sh\n' \
-    "${SSH_OPTS[*]}" "$HOST" "$SHA"
+  printf '  git show %s:scripts/deploy-prod.sh | sed "s/\\r$//" | ssh %s %s "TARGET_SHA=%s bash -s"\n' \
+    "$SHORT" "${SSH_OPTS[*]}" "$HOST" "$SHA"
   log "gate satisfied for $SHORT; nothing was deployed"
   exit 0
 fi
 
-ssh "${SSH_OPTS[@]}" "$HOST" "TARGET_SHA=$SHA bash -s" < "$REPO_ROOT/scripts/deploy-prod.sh"
+# The script is taken from the TARGET COMMIT (never the working copy) and CR is stripped, so a
+# CRLF checkout cannot break the server's parse of `set -o pipefail` — see LINE ENDINGS above.
+# Written to a temp file rather than piped straight into ssh so that a failure to read the blob is
+# reported here, not mistaken for a server-side deploy failure halfway through.
+SCRIPT_TMP="$(mktemp "${TMPDIR:-/tmp}/samen-deploy-prod.XXXXXX")" \
+  || die "could not create a temp file for the deploy script"
+trap 'rm -f "$SCRIPT_TMP"' EXIT
+git -C "$REPO_ROOT" show "$SHA:scripts/deploy-prod.sh" 2>/dev/null | sed 's/\r$//' > "$SCRIPT_TMP"
+[ "$?" -eq 0 ] && [ -s "$SCRIPT_TMP" ] \
+  || die "could not read scripts/deploy-prod.sh from $SHORT (git show failed) — nothing was sent"
+if grep -q $'\r' "$SCRIPT_TMP" 2>/dev/null; then
+  die "deploy-prod.sh still contains CR after normalisation — refusing to send a script the server's bash may mis-parse"
+fi
+case "$(head -1 "$SCRIPT_TMP")" in
+  '#!'*) ;;
+  *) die "deploy-prod.sh does not start with a shebang — refusing to send it" ;;
+esac
+
+ssh "${SSH_OPTS[@]}" "$HOST" "TARGET_SHA=$SHA bash -s" < "$SCRIPT_TMP"
 RC=$?
 if [ "$RC" -ne 0 ]; then
   die "server-side deploy FAILED for $SHORT (exit $RC) — see the deploy log above; deploy-prod.sh rolls back on its own gates"
