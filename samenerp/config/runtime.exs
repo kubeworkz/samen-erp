@@ -9,6 +9,25 @@ import Config
 
 if config_env() == :prod do
   # ---------------------------------------------------------------------------
+  # Settings exposed under both a house-prefixed and a legacy unprefixed name
+  # ---------------------------------------------------------------------------
+  # The host's untracked env files follow the house SAMEN_ prefix (the compose file
+  # documents SAMEN_HF_*), while some settings were first introduced unprefixed.
+  # Resolve such a setting from either name in ONE place: the unprefixed name wins
+  # when both are set, so an explicit one-off override still beats the persisted
+  # house file, and an empty value counts as unset — compose `environment:`
+  # interpolation can turn a missing variable into "" and it would otherwise look
+  # configured. Returns {value, name} so boot can say which name won, or nil when
+  # neither is set.
+  resolve_prefixed_env = fn unprefixed, prefixed ->
+    case {System.get_env(unprefixed), System.get_env(prefixed)} do
+      {value, _} when is_binary(value) and value != "" -> {value, unprefixed}
+      {_, value} when is_binary(value) and value != "" -> {value, prefixed}
+      _ -> nil
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # Database
   # ---------------------------------------------------------------------------
   database_url =
@@ -126,26 +145,61 @@ if config_env() == :prod do
   # BYOK architecture — tenants bring their own API keys, and a tenant's own key
   # always outranks the shared default below.
   #
-  # HF_PLATFORM_TOKEN is the platform-default token: one shared HuggingFace
-  # account so a tenant can use AI before it connects its own key. Unset ⇒ nothing
-  # changes — every AI surface stays fail-honest {:error, :not_configured}, and it
-  # never quietly answers with a fake model.
+  # The platform-default token is one shared HuggingFace account so a tenant can
+  # use AI before it connects its own key. Unset ⇒ nothing changes — every AI
+  # surface stays fail-honest {:error, :not_configured}, and it never quietly
+  # answers with a fake model.
   #
   # Note this is NOT a free tier: free HuggingFace accounts receive no Inference
   # Providers credits (changed 2026-10-07), so the shared token must be a funded
   # account, and every tenant's usage bills to it until the tenant BYOKs.
-  if platform_token = System.get_env("HF_PLATFORM_TOKEN") do
+  #
+  # TWO NAMES, ONE SETTING: HF_PLATFORM_TOKEN or its house-prefixed twin
+  # SAMEN_HF_PLATFORM_TOKEN, resolved by `resolve_prefixed_env` above. Boot names
+  # the variable that won (never its value) so "no AI" is diagnosable from logs.
+  {platform_token, platform_token_var} =
+    resolve_prefixed_env.("HF_PLATFORM_TOKEN", "SAMEN_HF_PLATFORM_TOKEN") || {nil, nil}
+
+  if platform_token do
     config :samen_core, Samen.AI, platform_api_key: platform_token
+
+    IO.puts(
+      "[runtime] platform AI token: using #{platform_token_var} " <>
+        "(tenant BYOK keys still outrank it; per-tenant allowance below)"
+    )
+  else
+    IO.puts(
+      "[runtime] platform AI token: unset (HF_PLATFORM_TOKEN / SAMEN_HF_PLATFORM_TOKEN) " <>
+        "— AI surfaces stay {:error, :not_configured}"
+    )
   end
 
   # The shared token is metered PER TENANT: one pre-BYOK org can spend at most
-  # HF_PLATFORM_ALLOWANCE_PER_TENANT calls per window (default 100/day), so it cannot
-  # drain the platform account or exhaust the shared rate limit for everyone. Over
-  # the allowance the AI surfaces show "shared allowance reached" (a distinct
+  # ONE limit's worth of calls per window (default 100/day), so it cannot drain the
+  # platform account or exhaust the shared rate limit for everyone. Over the
+  # allowance the AI surfaces show "shared allowance reached" (a distinct
   # {:error, :platform_allowance_exhausted}), never a silent downgrade.
+  #
+  # Same two names and the same precedence as the token above, through the same
+  # helper; only the default differs (100). Boot names the variable that supplied
+  # the limit and the limit it produced; an unparsable value still raises here.
+  {allowance_env, allowance_var} =
+    resolve_prefixed_env.(
+      "HF_PLATFORM_ALLOWANCE_PER_TENANT",
+      "SAMEN_HF_PLATFORM_ALLOWANCE_PER_TENANT"
+    ) ||
+      {"100",
+       "default (neither HF_PLATFORM_ALLOWANCE_PER_TENANT nor SAMEN_HF_PLATFORM_ALLOWANCE_PER_TENANT set)"}
+
+  platform_allowance_limit = String.to_integer(allowance_env)
+
+  IO.puts(
+    "[runtime] platform AI allowance: #{platform_allowance_limit} calls per " <>
+      "#{86_400}s window per tenant, from #{allowance_var}"
+  )
+
   config :samen_core, Samen.AI.PlatformAllowance,
-    limit:
-      String.to_integer(System.get_env("HF_PLATFORM_ALLOWANCE_PER_TENANT") || "100"),
+    limit: platform_allowance_limit,
     window_seconds: 86_400
 
   # ---------------------------------------------------------------------------
