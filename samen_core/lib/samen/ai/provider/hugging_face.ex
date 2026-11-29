@@ -25,6 +25,14 @@ defmodule Samen.AI.Provider.HuggingFace do
   ever written to a config file: `config[:api_key]` is HONORED when a caller
   passes it directly (hosts still can), but `config[:org_id]` is the BYOK path.
 
+  **Platform default until BYOK**: `resolve_key/1` falls back to a host-configured
+  shared token — `:platform_api_key` in the per-call config, else
+  `config :samen_core, Samen.AI, platform_api_key:` (fed from the host env) — so a
+  fresh tenant is not blocked on creating its own account. The tenant's own row
+  ALWAYS outranks it: connecting a key is exactly what takes the tenant off the
+  shared token. The shared token is the ordinary provider path, so exhausting it
+  still surfaces as `:tenant_quota_exhausted` (429), never a silent local result.
+
   **Fail-honest**: an unwired tenant (`:org_id` names no `aik_api_key` row with
   `encrypted_key` + `encryption_iv`) or a broken decrypt (`decrypt/2` raise /
   `valid_hf_key?/1` shape miss) returns `{:error, :not_configured}` (the seeded
@@ -60,6 +68,8 @@ defmodule Samen.AI.Provider.HuggingFace do
   def complete(%MaskedPayload{} = payload, config) when is_map(config) do
     case resolve_key(config) do
       {:ok, api_key} -> dispatch(payload, api_key, config)
+      {:error, :platform_allowance_exhausted} = err -> err
+      {:error, :platform_allowance_unavailable} = err -> err
       {:error, _reason} -> {:error, :not_configured}
     end
   end
@@ -68,6 +78,8 @@ defmodule Samen.AI.Provider.HuggingFace do
   def embed(%MaskedPayload{} = payload, config) when is_map(config) do
     case resolve_key(config) do
       {:ok, api_key} -> dispatch_embedding(payload, api_key, config)
+      {:error, :platform_allowance_exhausted} = err -> err
+      {:error, :platform_allowance_unavailable} = err -> err
       {:error, _reason} -> {:error, :not_configured}
     end
   end
@@ -305,30 +317,87 @@ defmodule Samen.AI.Provider.HuggingFace do
 
   defp float_vector(_other), do: :error
 
+  # Key resolution order, fail-honest at the end of it:
+  #
+  #   1. an explicit per-call `:api_key` — a host that injects one directly;
+  #   2. the TENANT's own BYOK row (`:org_id` -> `aik_api_key`, the
+  #      `/settings/huggingface` seam). BYOK ALWAYS outranks the shared default,
+  #      so connecting a key immediately stops the tenant riding the platform's;
+  #   3. the PLATFORM default: `:platform_api_key` from the per-call config, else
+  #      the host's `config :samen_core, Samen.AI, platform_api_key:`. It is BOUNDED
+  #      per tenant (`Samen.AI.PlatformAllowance`), so a pre-BYOK org cannot drain
+  #      the shared account — and running out is a visible
+  #      `{:error, :platform_allowance_exhausted}`, never a silent fallback;
+  #   4. nothing anywhere -> `{:error, :not_configured}` (never a fabricated ok).
   defp resolve_key(config) do
     cond do
       present?(config, :api_key) ->
         {:ok, Map.get(config, :api_key)}
 
       present?(config, :org_id) ->
-        case decrypt_row(Map.get(config, :org_id)) do
-          nil ->
-            {:error, :not_configured}
-
-          row ->
-            with {:ok, api_key} <- decrypt_api_key_from_row(row),
-                 :ok <- assert_key_shape(api_key) do
-              {:ok, api_key}
-            else
-              _ -> {:error, :not_configured}
-            end
+        case tenant_key(Map.get(config, :org_id)) do
+          {:ok, api_key} -> {:ok, api_key}
+          :error -> platform_key(config)
         end
 
       true ->
-        {:error, :not_configured}
+        platform_key(config)
     end
   rescue
     _ -> {:error, :not_configured}
+  end
+
+  # A tenant row that is missing, undecryptable or not `hf_`-shaped returns `:error`
+  # rather than an error TERM, so `resolve_key/1` can tell "this tenant has no usable
+  # key" (fall through to the platform default) apart from "nothing is configured".
+  defp tenant_key(org_id) do
+    case decrypt_row(org_id) do
+      nil ->
+        :error
+
+      row ->
+        with {:ok, api_key} <- decrypt_api_key_from_row(row),
+             :ok <- assert_key_shape(api_key) do
+          {:ok, api_key}
+        else
+          _ -> :error
+        end
+    end
+  end
+
+  defp platform_key(config) do
+    case Enum.find([Map.get(config, :platform_api_key), host_platform_key()], &platform_candidate?/1) do
+      nil ->
+        {:error, :not_configured}
+
+      key ->
+        if Crypto.valid_hf_key?(key) do
+          # Bounded: the SHARED token is metered PER TENANT before dispatch, so one
+          # pre-BYOK org cannot drain the platform account (or exhaust its rate limit)
+          # for everyone. The refusal is a distinct, visible error term — never a
+          # silent downgrade and never a fabricated answer.
+          Samen.AI.PlatformAllowance.acquire(
+            Map.get(config, :org_id),
+            Map.get(config, :platform_allowance_limit)
+          )
+          |> case do
+            :ok -> {:ok, key}
+            {:error, _reason} = err -> err
+          end
+        else
+          {:error, :not_configured}
+        end
+    end
+  end
+
+  defp platform_candidate?(key), do: is_binary(key) and key != ""
+
+  defp host_platform_key do
+    case Application.get_env(:samen_core, Samen.AI, []) do
+      list when is_list(list) -> Keyword.get(list, :platform_api_key)
+      %{platform_api_key: key} -> key
+      _ -> nil
+    end
   end
 
   defp decrypt_row(org_id) when is_binary(org_id) do

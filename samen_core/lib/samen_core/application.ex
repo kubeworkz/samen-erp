@@ -40,6 +40,9 @@ defmodule SamenCore.Application do
         []
       end
 
+    # `Samen.AI.PlatformAllowance` is intentionally NOT a child: it holds no state.
+    # The per-tenant shared-token counter lives in Postgres (`aia_platform_allowance`),
+    # so a restart or a second node cannot reset or double the bound.
     children = kms_children ++ flag_cache_children ++ repo_children ++ oban_children
 
     Supervisor.start_link(children, strategy: :one_for_one, name: SamenCore.Supervisor)

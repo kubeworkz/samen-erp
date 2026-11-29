@@ -220,6 +220,25 @@ defmodule Samen.AI.KernelTest do
                Chokepoint.complete(Provider.Fake, %{error: :not_configured}, :complete, ["p"], [])
     end
 
+    test "the shared-allowance refusal survives the chokepoint (a visible bound, not a generic error)" do
+      assert {:error, :platform_allowance_exhausted} =
+               Chokepoint.complete(
+                 Provider.Fake,
+                 %{error: :platform_allowance_exhausted},
+                 :complete,
+                 ["p"],
+                 []
+               )
+
+      assert {:error, :platform_allowance_unavailable} =
+               Chokepoint.embed(
+                 Provider.Fake,
+                 %{error: :platform_allowance_unavailable},
+                 ["p"],
+                 []
+               )
+    end
+
     test "a rich error that could echo the prompt is reduced to a content-free term" do
       # The Fake is scripted to return an error tuple carrying a canary — the chokepoint
       # must strip it before it propagates.

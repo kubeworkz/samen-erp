@@ -143,6 +143,16 @@ config :samen_core, :operator_suspension_repo, SamenCore.TestRepo
 config :samen_core, :break_glass_breadth_budget, 25
 config :samen_core, :break_glass_breadth_window_seconds, 3600
 
+# The per-tenant meter on the SHARED AI platform token (ADR-043 §5.2 companion).
+# A pre-BYOK org rides `platform_api_key`; this bounds how much of that one account
+# it may spend per window, so a single tenant cannot drain the platform's credits or
+# exhaust its rate limit for everyone. Over the limit the provider returns
+# {:error, :platform_allowance_exhausted}, which the AI kit renders visibly — never
+# a silent downgrade. The count is DURABLE (`aia_platform_allowance`, one row per
+# bucket), so a node restart cannot hand a tenant a fresh allowance and two nodes
+# cannot each spend the full budget (see `Samen.AI.PlatformAllowance`).
+config :samen_core, Samen.AI.PlatformAllowance, limit: 100, window_seconds: 86_400
+
 # T4.4 (R8): the locally-durable break-glass audit file path. In PRODUCTION this
 # MUST point at a PERSISTENT VOLUME mounted per operator node (see the T4.4 runbook,
 # docs/runbooks/break-glass.md) — the default tmp path is a dev/test convenience.

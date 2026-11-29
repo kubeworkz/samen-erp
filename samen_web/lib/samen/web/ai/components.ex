@@ -22,6 +22,12 @@ defmodule Samen.Web.AI.Components do
     * `{:error, :unauthorized}` — the analytics token-blind gate (T144): honest "requires
       platform/operator authority", never a fabricated aggregate.
     * `{:error, :pii_egress_refused}` — the chokepoint refused the payload (INV-7); honest.
+    * `{:error, :platform_allowance_exhausted}` — a pre-BYOK tenant spent its share of the
+      SHARED platform token (ADR-043 §5.2 companion). The plane IS wired, so this is never
+      rendered as "no provider wired": it names the bound and the way off it (the tenant's
+      own key), because a generic "unavailable" would hide the one fact the tenant needs.
+    * `{:error, :platform_allowance_unavailable}` — the meter could not run, so the shared
+      token was NOT spent unmetered; honest.
     * any other `{:error, _}` — honest error, payload-free (EG6).
   """
   use Phoenix.Component
@@ -218,6 +224,42 @@ defmodule Samen.Web.AI.Components do
       <p style="margin:8px 0 0;color:var(--muted);font-size:13px">
         The masking chokepoint refused this payload (a vault token or unresolved field reached the
         egress boundary). Nothing was sent. INV-7 held.
+      </p>
+    </div>
+    """
+  end
+
+  # A pre-BYOK tenant on the shared platform token. Deliberately distinct from
+  # `:not_configured`: the allowance, not the wiring, is what ran out, and the fix is
+  # the tenant's own key. Anything vaguer would silently hide the bound.
+  def ai_result(%{result: {:error, :platform_allowance_exhausted}} = assigns) do
+    ~H"""
+    <div
+      class="card ai-result ai-result-allowance"
+      id={@id}
+      data-state="platform_allowance_exhausted"
+    >
+      <.pill variant="warn"><span id={"#{@id}-badge"}>Shared AI allowance reached</span></.pill>
+      <p id={"#{@id}-text"} style="margin:8px 0 0;color:var(--muted);font-size:13px">
+        This organization has used its share of the shared AI token for this period. Nothing was
+        sent. Connect your own HuggingFace key in Settings, AI (or visit
+        <code>/settings/huggingface</code>) to continue - a tenant key always outranks the shared one.
+      </p>
+    </div>
+    """
+  end
+
+  def ai_result(%{result: {:error, :platform_allowance_unavailable}} = assigns) do
+    ~H"""
+    <div
+      class="card ai-result ai-result-allowance"
+      id={@id}
+      data-state="platform_allowance_unavailable"
+    >
+      <.pill variant="warn"><span id={"#{@id}-badge"}>Shared AI allowance unavailable</span></.pill>
+      <p id={"#{@id}-text"} style="margin:8px 0 0;color:var(--muted);font-size:13px">
+        The shared AI allowance cannot be metered right now, so the request was refused rather than
+        spending the platform token unmetered. Nothing was sent.
       </p>
     </div>
     """

@@ -5,10 +5,18 @@ defmodule Samen.AI.Provider.HuggingFaceTest do
   same fail-honest status mapping as `complete/2`.
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Samen.AI.Chokepoint
   alias Samen.AI.Provider.HuggingFace
+
+  # The platform-default lane meters itself against the DURABLE
+  # `aia_platform_allowance` table, so these tests need the real repo.
+  setup do
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(SamenCore.TestRepo)
+    Ecto.Adapters.SQL.Sandbox.mode(SamenCore.TestRepo, {:shared, self()})
+    :ok
+  end
 
   @api_key "hf_provider_test_key_12345"
   @model "sentence-transformers/all-MiniLM-L6-v2"
@@ -115,6 +123,57 @@ defmodule Samen.AI.Provider.HuggingFaceTest do
 
     assert {:error, :timeout} =
              HuggingFace.embed(payload(["alpha"]), config({:error, :timeout}))
+  end
+
+  test "a platform token serves a tenant that has not BYOK'd yet" do
+    platform = "hf_platform_default_key_12345"
+
+    assert {:ok, [[zero, one]]} =
+             HuggingFace.embed(payload(["alpha"]), %{
+               platform_api_key: platform,
+               transport: transport({:ok, 200, [[0.0, 1.0]]})
+             })
+
+    assert zero == 0.0
+    assert one == 1.0
+    assert_receive {:request, request}
+    assert request.api_key == platform
+    assert {"Authorization", "Bearer #{platform}"} in request.headers
+  end
+
+  test "an explicit per-call key outranks the platform default" do
+    assert {:ok, [[zero, one]]} =
+             HuggingFace.embed(payload(["alpha"]), %{
+               api_key: @api_key,
+               platform_api_key: "hf_platform_default_key_12345",
+               transport: transport({:ok, 200, [[0.0, 1.0]]})
+             })
+
+    assert zero == 0.0
+    assert one == 1.0
+    assert_receive {:request, request}
+    assert request.api_key == @api_key
+  end
+
+  test "a spent platform allowance is a VISIBLE refusal and sends nothing" do
+    assert {:error, :platform_allowance_exhausted} =
+             HuggingFace.embed(payload(["alpha"]), %{
+               platform_api_key: "hf_platform_default_key_12345",
+               platform_allowance_limit: 0,
+               transport: transport({:ok, 200, [[0.0, 1.0]]})
+             })
+
+    refute_receive {:request, _request}
+  end
+
+  test "a platform token that is not hf_-shaped is refused, not forwarded" do
+    assert {:error, :not_configured} =
+             HuggingFace.embed(payload(["alpha"]), %{
+               platform_api_key: "bearer something-else",
+               transport: transport({:ok, 200, [[0.0, 1.0]]})
+             })
+
+    refute_receive {:request, _request}
   end
 
   test "a malformed or wrong-cardinality response is a provider error" do

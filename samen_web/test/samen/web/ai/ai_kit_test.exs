@@ -167,6 +167,34 @@ defmodule Samen.Web.AI.KitTest do
     refute html =~ ~s(data-simulated=)
   end
 
+  test "ai_result on a spent platform allowance names the bound, never a fake answer" do
+    html =
+      render_component(&Components.ai_result/1, %{
+        result: {:error, :platform_allowance_exhausted},
+        id: "r"
+      })
+
+    assert html =~ ~s(data-state="platform_allowance_exhausted")
+    assert html =~ "Shared AI allowance reached"
+    assert html =~ "/settings/huggingface"
+    assert html =~ "Nothing was"
+    # Distinct from the unwired plane: the provider IS wired here.
+    refute html =~ "No AI provider wired"
+    refute html =~ ~s(data-simulated=)
+  end
+
+  test "ai_result on an unmeterable allowance refuses rather than spending it silently" do
+    html =
+      render_component(&Components.ai_result/1, %{
+        result: {:error, :platform_allowance_unavailable},
+        id: "r"
+      })
+
+    assert html =~ ~s(data-state="platform_allowance_unavailable")
+    assert html =~ "cannot be metered"
+    refute html =~ "No AI provider wired"
+  end
+
   test "the machine error stays the bare :not_configured atom (contract unchanged)" do
     # env forced to :prod → unwired provider is fail-honest, not the keyless Fake.
     assert {:error, :not_configured} =

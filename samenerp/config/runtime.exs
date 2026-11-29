@@ -123,8 +123,30 @@ if config_env() == :prod do
   # ---------------------------------------------------------------------------
   # HuggingFace AI Integration
   # ---------------------------------------------------------------------------
-  # BYOK architecture — users bring their own API keys.
-  # No server-side HuggingFace configuration needed.
+  # BYOK architecture — tenants bring their own API keys, and a tenant's own key
+  # always outranks the shared default below.
+  #
+  # HF_PLATFORM_TOKEN is the platform-default token: one shared HuggingFace
+  # account so a tenant can use AI before it connects its own key. Unset ⇒ nothing
+  # changes — every AI surface stays fail-honest {:error, :not_configured}, and it
+  # never quietly answers with a fake model.
+  #
+  # Note this is NOT a free tier: free HuggingFace accounts receive no Inference
+  # Providers credits (changed 2026-10-07), so the shared token must be a funded
+  # account, and every tenant's usage bills to it until the tenant BYOKs.
+  if platform_token = System.get_env("HF_PLATFORM_TOKEN") do
+    config :samen_core, Samen.AI, platform_api_key: platform_token
+  end
+
+  # The shared token is metered PER TENANT: one pre-BYOK org can spend at most
+  # HF_PLATFORM_ALLOWANCE_PER_TENANT calls per window (default 100/day), so it cannot
+  # drain the platform account or exhaust the shared rate limit for everyone. Over
+  # the allowance the AI surfaces show "shared allowance reached" (a distinct
+  # {:error, :platform_allowance_exhausted}), never a silent downgrade.
+  config :samen_core, Samen.AI.PlatformAllowance,
+    limit:
+      String.to_integer(System.get_env("HF_PLATFORM_ALLOWANCE_PER_TENANT") || "100"),
+    window_seconds: 86_400
 
   # ---------------------------------------------------------------------------
   # Stripe Billing (Optional)
