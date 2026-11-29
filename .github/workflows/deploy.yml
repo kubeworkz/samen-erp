@@ -1,26 +1,28 @@
 name: Deploy
 
-# Production deploy, gated on CI:
-#   push to main → CI (ci.yml) → on SUCCESS this workflow SSHes to the server
-#   and runs scripts/deploy-prod.sh pinned to the exact CI-validated SHA.
-# CI failure ⇒ this never runs ⇒ the old container keeps serving.
-# A manual run (workflow_dispatch) deploys github.sha at the operator's own
-# risk — use it for emergencies, not routine releases.
+# Production deploy — MANUAL ONLY.
+#
+# There is deliberately no `workflow_run` trigger here: a green CI run on main
+# does NOT release anything by itself. Somebody runs this workflow from the
+# Actions tab (or `gh workflow run deploy.yml --ref main`), choosing the ref;
+# it SSHes to the server and runs scripts/deploy-prod.sh pinned to github.sha.
+# The server-side gates (health, migrations, smoke, ESP, automatic rollback)
+# are unchanged — this file only decides WHEN the release is started.
+#
+# Release checklist: dispatch this on a sha whose CI run concluded SUCCESS.
+# Nothing in this workflow enforces that for you; the deploy script gates on
+# running software, not on a CI verdict.
 #
 # THIS WORKFLOW IS NOT THE ONLY PATH, ON PURPOSE. A workflow only starts once GitHub
-# hands it a runner, so a saturated hosted pool leaves BOTH the CI job and this deploy
-# job queued with no runner assigned — the release waits on infrastructure that has
-# nothing to do with the release (observed 2026-10-13: CI queued 17+ min, 0 running).
+# hands it a runner, so a saturated hosted pool leaves the job queued with no runner
+# assigned — the release waits on infrastructure that has nothing to do with the
+# release (observed 2026-10-13: CI queued 17+ min, 0 running).
 # scripts/deploy.sh performs this same ssh from an operator machine with no runner at
 # all, gated on either CI's recorded verdict for that exact SHA or — with --local-gate
 # — on the same ./ci.sh run locally against that exact commit. Same deploy-prod.sh,
-# same server-side gates: one implementation, two ways to start it.
+# same server-side gates: one implementation, several ways to start it.
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -37,21 +39,17 @@ env:
 jobs:
   deploy:
     name: Deploy to production
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
-      # Checkout the revision whose CI run triggered us (or github.sha on
-      # manual dispatch) — the script is read from THIS tree and handed to the
-      # server over stdin, so server and runner always deploy identical code.
-      - name: Check out the CI-validated revision
+      # Check out the revision the operator dispatched (github.sha) — the script
+      # is read from THIS tree and handed to the server over stdin, so server and
+      # runner always deploy identical code.
+      - name: Check out the dispatched revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Install deploy key + pin host key
         env:
@@ -63,9 +61,9 @@ jobs:
           printf '%s\n' '65.109.232.89 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCica1GLo+FC+WEsWXNn5IFKLeZ63y3HJHAOFP+XkgO' \
             >> ~/.ssh/known_hosts
 
-      - name: Deploy ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Deploy ${{ github.sha }}
         env:
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 \
             "$DEPLOY_HOST" "TARGET_SHA=$TARGET_SHA bash -s" \

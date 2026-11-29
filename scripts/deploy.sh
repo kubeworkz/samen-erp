@@ -2,10 +2,12 @@
 # scripts/deploy.sh — production deploy, OPERATOR side (the half that does not need a GitHub runner).
 #
 # WHY THIS EXISTS
-#   .github/workflows/deploy.yml is the routine path — push → CI → deploy — but a workflow can only
-#   run once GitHub hands it a runner. When the hosted pool is saturated, BOTH the CI job and the
-#   deploy job sit `queued` with no runner assigned, and the release is blocked on infrastructure
-#   that has nothing to do with the release (observed 2026-10-13: CI queued 17+ min with 0 running).
+#   .github/workflows/deploy.yml is the routine path — an operator dispatches it on a CI-green
+#   commit (it is MANUAL-ONLY: a green CI run on main deploys nothing by itself) — but a workflow
+#   can only run once GitHub hands it a runner. When the hosted pool is saturated, both the CI job
+#   and the deploy job sit `queued` with no runner assigned, and the release is blocked on
+#   infrastructure that has nothing to do with the release (observed 2026-10-13: CI queued 17+ min
+#   with 0 running).
 #   This script is the same deploy WITHOUT that dependency. It is not a second deploy
 #   implementation: all of the real work — sync to the release commit, build, swap, health/migration/
 #   smoke/secrets gates, automatic rollback — stays in scripts/deploy-prod.sh, which runs on the

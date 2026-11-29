@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # scripts/deploy-prod.sh — production deploy for samenerp (server-side half).
 #
-# Runs ON the server, normally piped over ssh by .github/workflows/deploy.yml:
+# Runs ON the server, normally piped over ssh by .github/workflows/deploy.yml, which is
+# MANUAL-ONLY: a green CI run never starts a release by itself, an operator dispatches it.
 #
 #   ssh ubuntu@65.109.232.89 "TARGET_SHA=<sha> bash -s" < scripts/deploy-prod.sh
 #
@@ -13,8 +14,8 @@
 #     un-pushed server-side commit is discarded (a backup branch is cut first).
 #   * Server-only secrets live in samenerp/.env.production.local (untracked,
 #     gitignored). The tracked samenerp/.env.production holds placeholders only.
-#   * TARGET_SHA must be a commit CI has already validated (the workflow passes
-#     the workflow_run head_sha; workflow_dispatch passes github.sha).
+#   * TARGET_SHA must be a commit CI has already validated (the workflow passes the
+#     github.sha of the dispatched ref; nothing in the workflow enforces that check).
 #
 # Gates (any failure after the container swap ⇒ automatic rollback to the
 # :previous image, exit 1):

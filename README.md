@@ -211,7 +211,7 @@ the UI or sweep is wired.
 
 ### Enterprise SaaS Deployment
 
-Deploy Samen as an enterprise SaaS service. Production deploys are **CI-gated and automated**: every push to `main` runs the full `ci.sh` gate (`.github/workflows/ci.yml`); on success `deploy.yml` SSHes to the prod host and runs `scripts/deploy-prod.sh`, which syncs the tree to the release commit, rebuilds the image, applies migrations, gates on health + smoke + a live ESP check, and rolls back automatically if any gate fails.
+Deploy Samen as an enterprise SaaS service. Every push to `main` runs the full `ci.sh` gate (`.github/workflows/ci.yml`). Production releases are **manual**: a green CI run on `main` does not deploy anything by itself — an operator dispatches `.github/workflows/deploy.yml` on a sha whose CI concluded success, and that workflow SSHes to the prod host and runs `scripts/deploy-prod.sh`, which syncs the tree to the release commit, rebuilds the image, applies migrations, gates on health + smoke + a live ESP check, and rolls back automatically if any gate fails.
 
 That workflow can only run once GitHub hands it a runner, so when the hosted pool is saturated the release waits on infrastructure that has nothing to do with the release. The same deploy without that dependency, run from an operator machine (`scripts/deploy.sh`):
 
