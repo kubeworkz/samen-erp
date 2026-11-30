@@ -47,7 +47,7 @@ jobs:
       # is read from THIS tree and handed to the server over stdin, so server and
       # runner always deploy identical code.
       - name: Check out the dispatched revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
 

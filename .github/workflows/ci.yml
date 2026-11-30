@@ -50,7 +50,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
@@ -105,7 +105,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
@@ -117,7 +117,7 @@ jobs:
 
       # The browser test uses Node 24's built-in fetch + WebSocket; it does not need npm packages.
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
 
@@ -129,7 +129,7 @@ jobs:
             -c 'CREATE ROLE runner LOGIN SUPERUSER CREATEDB; CREATE ROLE clank LOGIN SUPERUSER CREATEDB;'
 
       - name: Cache Mix dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: samenerp/deps
           key: ${{ runner.os }}-${{ runner.arch }}-mix-browser-${{ hashFiles('samenerp/mix.lock', 'samen_core/mix.lock', 'samen_web/mix.lock', 'samen_resend/mix.lock') }}
@@ -171,7 +171,7 @@ jobs:
 
       - name: Cache Chrome for Testing
         if: steps.chrome.outputs.available != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.tool_cache }}/setup-chrome
           key: setup-chrome-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome-cache-key.outputs.week }}
@@ -255,7 +255,7 @@ jobs:
       - name: Upload browser failure artifacts
         id: browser_artifact
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}
           path: ${{ runner.temp }}/browser-artifacts
@@ -265,7 +265,7 @@ jobs:
       - name: Upload browser console log
         id: browser_file_console_log
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-browser-console.log
           path: ${{ runner.temp }}/browser-artifacts/browser-console.log
@@ -275,7 +275,7 @@ jobs:
       - name: Upload browser server log
         id: browser_file_server_log
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-server.log
           path: ${{ runner.temp }}/browser-artifacts/server.log
@@ -285,7 +285,7 @@ jobs:
       - name: Upload Chrome stderr log
         id: browser_file_chrome_stderr
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-chrome-stderr.log
           path: ${{ runner.temp }}/browser-artifacts/chrome-stderr.log
@@ -295,7 +295,7 @@ jobs:
       - name: Upload failure screenshot
         id: browser_file_failure_png
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-failure.png
           path: ${{ runner.temp }}/browser-artifacts/failure.png
@@ -305,7 +305,7 @@ jobs:
       - name: Upload blurred trash screenshot
         id: browser_file_trash_blurred
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-trash-restore-blurred.png
           path: ${{ runner.temp }}/browser-artifacts/trash-restore-blurred.png
@@ -315,7 +315,7 @@ jobs:
       - name: Upload focused trash screenshot
         id: browser_file_trash_focused
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-trash-restore-focused.png
           path: ${{ runner.temp }}/browser-artifacts/trash-restore-focused.png
@@ -325,7 +325,7 @@ jobs:
       - name: Upload trash diff screenshot
         id: browser_file_trash_diff
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-trash-restore-diff.png
           path: ${{ runner.temp }}/browser-artifacts/trash-restore-diff.png
@@ -335,7 +335,7 @@ jobs:
       - name: Upload failure report
         id: browser_file_failure_txt
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-failure.txt
           path: ${{ runner.temp }}/browser-artifacts/failure.txt
@@ -345,7 +345,7 @@ jobs:
       - name: Upload failure page HTML
         id: browser_file_page_html
         if: steps.browser_test.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_ARTIFACT_NAME }}-page.html
           path: ${{ runner.temp }}/browser-artifacts/page.html
@@ -412,7 +412,7 @@ jobs:
       - name: Upload browser metrics
         id: browser_metrics_artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.BROWSER_METRICS_ARTIFACT_NAME }}
           path: ${{ runner.temp }}/browser-metrics.json
@@ -567,7 +567,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
@@ -604,7 +604,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
@@ -626,7 +626,7 @@ jobs:
 
       - name: Upload CI diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: full-ci-diagnostics
           path: |
