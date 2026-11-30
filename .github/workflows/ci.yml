@@ -52,6 +52,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      # Deprecation guard: every `uses:` in this repo's workflows must resolve to a Node
+      # runtime GitHub still supports (node24) — INCLUDING actions pinned inside a composite
+      # action, e.g. docs.yml's upload-pages-artifact -> the upload-artifact IT pins, which is
+      # what kept "Node.js 20 is deprecated" alive after the top-level sweep. That warning
+      # only ever surfaced as one line in a finished job log (20-60 minutes of runner time);
+      # scripts/check-action-node-targets.py reads each action's own action.yml at its pinned
+      # ref and fails here in seconds. PyYAML comes from a throwaway venv (the same shape as
+      # the "Validate browser schemas" step below) so the runner's system packages do not
+      # decide whether the gate runs; without it the script fails with an explicit
+      # "PyYAML is required" message rather than passing silently.
+      - name: Check action Node targets
+        run: |
+          python3 -m venv "$RUNNER_TEMP/action-node-venv"
+          "$RUNNER_TEMP/action-node-venv/bin/python" -m pip install --quiet --disable-pip-version-check PyYAML
+          "$RUNNER_TEMP/action-node-venv/bin/python" scripts/check-action-node-targets.py
+
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
         with:
