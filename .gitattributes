@@ -6,6 +6,13 @@
 *.exs  text eol=lf
 *.eex  text eol=lf
 *.patch text eol=lf
+# Shell scripts are read by bash on the far side of ssh/stdio and on the server,
+# byte-for-byte: a CRLF checkout turns `set -o pipefail` into
+# "set: pipefail\r: invalid option name" at RUNTIME, not at parse time (hit by
+# scripts/deploy.sh's runner-less deploy from a Windows checkout).
+*.sh text eol=lf
+# The extensionless Windows shims are bash scripts of the same class.
+scripts/win-shims/* text eol=lf
 # The abbrev registry is a BYTE-GOLDEN (the allocator tests assert its exact
 # on-disk size) — EOL must be deterministic on every host.
 samen_core/priv/abbrev_registry.json text eol=lf
