@@ -16,6 +16,23 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# --- ACTION PREFLIGHT (fail closed, seconds) -------------------------------------------
+# Runs first because it is the cheapest verdict in the gate: a workflow `uses:` pinned to a
+# node12/node16/node20 action only ever announced itself as one `##[warning]Node.js 20 is
+# deprecated …` line in a finished hosted job, so it used to be found after a push instead of
+# before one. scripts/check-action-node-targets.py resolves every action's own action.yml at
+# its pinned ref (composite actions recursed into) and fails closed on anything it cannot
+# resolve; scripts/check_action_node_targets.sh supplies the interpreter, building a throwaway
+# venv when the local python has no PyYAML and failing loud when it cannot (§ it is the same
+# check ci.yml runs in `fast` + `prod`, so local and hosted agree).
+echo "==> Preflight: action Node targets"
+if ! bash "$REPO_ROOT/scripts/check_action_node_targets.sh"; then
+  echo ""
+  echo "==> CI-FAST: FAILED — an action referenced by a workflow uses-line targets a deprecated Node"
+  echo "    (or its ref could not be resolved). Bump it and re-run; do not spend the gate on it."
+  exit 1
+fi
+
 run_spike() {
   local spike_dir="$1"
   local spike_name

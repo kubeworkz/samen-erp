@@ -66,6 +66,23 @@ if [[ "$CI_TIERS" != "all" ]]; then
   echo "    scripts/ci_tiers.sh's diff-derived set (or an operator quoting it) should do this."
 fi
 
+# --- ACTION PREFLIGHT (fail closed, seconds) ----------------------------------------------
+# A GitHub Node deprecation surfaces ONLY as one `##[warning]Node.js 20 is deprecated …` line
+# in a finished hosted job log (20–60 minutes of runner time in this repo), which is how it
+# survived two sweeps. scripts/check-action-node-targets.py reads every `uses:` at its pinned
+# ref — recursing into composite actions, e.g. upload-pages-artifact -> the upload-artifact IT
+# pins — and answers in seconds here instead. A PREFLIGHT, not a tier: it is cheap, read-only,
+# and a deprecated action poisons every tier's hosted run, so a SAMEN_CI_TIERS subset must not
+# be able to skip it. scripts/check_action_node_targets.sh supplies the interpreter (venv when
+# the local python lacks PyYAML) and fails loud rather than passing an unchecked tree.
+echo "==> Preflight: action Node targets"
+if ! bash "$REPO_ROOT/scripts/check_action_node_targets.sh"; then
+  echo ""
+  echo "==> ROOT CI: FAILED — an action referenced by a workflow uses-line targets a deprecated Node"
+  echo "    (or its ref could not be resolved). Bump it and re-run; do not spend the gate on it."
+  exit 1
+fi
+
 # --- SABOTAGE PREFLIGHTS (fail closed, seconds–minutes) --------------------------------
 # Four read-only guards run before the gate is spent. Each answers a question knowable in
 # seconds that was, historically, only discovered ~an hour into the sabotage replay (or the
