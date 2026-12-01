@@ -585,6 +585,21 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      # Same gate as the `fast` job's, repeated here because `fast` is
+      # `if: github.event_name == 'pull_request'`: a commit pushed straight to main
+      # (this repo's usual landing path, and `full` is push-only too, so neither job
+      # covers both events alone) would otherwise never execute it. This job is the
+      # one that runs on BOTH pull requests and pushes to main, so the deprecation
+      # guard now holds on every landing path — and it costs the prod build a few
+      # seconds of pip before the ~10 minute compile. PyYAML is installed into a
+      # throwaway venv on purpose: the script exits non-zero with an explicit
+      # "PyYAML is required" message rather than passing silently if it is missing.
+      - name: Check action Node targets
+        run: |
+          python3 -m venv "$RUNNER_TEMP/action-node-venv"
+          "$RUNNER_TEMP/action-node-venv/bin/python" -m pip install --quiet --disable-pip-version-check PyYAML
+          "$RUNNER_TEMP/action-node-venv/bin/python" scripts/check-action-node-targets.py
+
       - name: Set up Elixir and Erlang
         uses: erlef/setup-beam@v1
         with:
