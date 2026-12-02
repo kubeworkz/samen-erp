@@ -186,7 +186,8 @@ index / dashboard pages only — not on detail pages, not on forms.
 
 ### D4 — One config list, one decision function, no resources
 
-About **200 lines**, one CSS block, one test file. No table, no migration, no abbrev, no catalog
+About **200 lines**, one CSS block, and **six** small test files — three kernel, one mount hook, one
+component, one masking trio — plus assertions added to two existing sweeps. No table, no migration, no abbrev, no catalog
 entry, no Ecto schema, no Ash resource.
 
 ```elixir
