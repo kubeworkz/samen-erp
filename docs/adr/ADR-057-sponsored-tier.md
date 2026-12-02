@@ -308,11 +308,18 @@ only; a quiet band rather than a card, because of D1's position.
 fails `Surfaces.allowed?/1`; the shipped sponsor config names only surfaces the permit-list admits;
 and **every** wrapper page's `__live__()[:lifecycle].mount` carries
 `{Samen.Web.Tenant.Sponsor, :attach}`, so the slot cannot be silently un-hooked for a page. The sweep already enumerates the mounted set from the route tables, so a page added later is
-covered the moment it exists. Six sabotage patches (`scripts/sabotages/*.patch`) prove the gate is refutable — the flag check
+covered the moment it exists. Six sabotage patches (`442–447` in `scripts/sabotages/`) refute those three assertions — the flag check
 returning `true` while the flag is OFF; `enabled?/2` returning `true` for an `:ad_free` plan;
 `allowed?/1` admitting `Samen.Web.Billing.InvoicesLive`; `AdSlot` rendering a placeholder when the
 sponsor is `nil`; `pick/2` gaining a third argument that reads a tenant attribute; and the wrapper's
 `__using__` dropping the `on_mount` declaration.
+
+Each further gate ships its own twin as well, so **nine** patches (`442–450`) back the whole design:
+`448` accepts a creative carrying `<script`, `<iframe` or an `http` URL (the config-safety test),
+`449` drops the strip's `@media` breakpoints (the CSS assertions in `responsive_test.exs`), and
+`450` hands the decision a resolved field instead of `{surface, org_id}` (the masking trio's red
+path). Six refute the sweep; three refute the gates the sweep does not cover. A gate without a twin
+is not a gate.
 
 The masking trio runs on the strip's first consuming surface — a **CRM contacts** page, not Billing,
 because money surfaces are ad-free and therefore cannot be the ad surface. The red path asserts on
