@@ -86,11 +86,12 @@ Worth saying plainly, because it decides whether anything below is worth buildin
   dollars a month. Sponsorship becomes interesting at tens of thousands of free orgs — or if the
   units are sold as **direct sponsorships** instead of impressions.
 - **The strong version of the idea is a small number of named partner placements sold directly** — a
-  shipping carrier on the freight pages, a payments provider on the billing-adjacent pages — priced
+  shipping carrier on a freight broker's CRM pages, an AR-automation vendor on the Work pages — priced
   as a flat monthly fee rather than an impression auction. Same slot inventory, same code, 10–50× the
   revenue per unit, and it reads as a partnership instead of an ad.
 - **What must never happen:** ads on the operator plane, on auth/2FA/payment/DSAR surfaces, inside
-  exports, in email, over masked fields, or as interstitials. Any one of those and the enterprise
+  exports, in email, or as interstitials — and no unit may ever be *selected* from, or *handed*, a
+  masked value (it never receives a field at all, D5/D8). Any one of those and the enterprise
   conversation is over.
 
 **Recommendation: build the mechanism generically — one shell slot plus a config list — and launch
@@ -276,6 +277,17 @@ tenant wrapper (`Samen.Web.Operator.Authz`, its own chrome), and the **pre-actor
 their own centred chrome. The **exports** (CSV, PDF, print, `.ics`) are controllers, not
 `live_session`s — they never render the shell at all.
 
+**What is *not* enforced: co-location.** Nothing in the design walks a rendered page looking for a
+`%Masked{}` value — `Surfaces.allowed?/1` is a module-prefix predicate, `app_shell` inspects no
+field, and there is no DOM assertion anywhere. A strip can therefore render on a permitted page
+whose main table also prints `••••`; the CRM contacts page is exactly that case, and D10's masking
+proof asserts on the argument handed to `decide/1`, never on the layout. The guarantee this record
+actually makes is narrower and stronger: **a masked value can never reach the decision** (`pick/2`
+is handed `{surface, org_id}` and nothing else), reinforced by denying wholesale the namespaces where
+masks concentrate — money, privacy and personnel. Anyone who wants the stronger co-location rule
+needs a page-level masking signal and a `%Masked{}` inspection, which is a different design and
+deliberately not this one.
+
 This is a correction of the design record's earlier wording: a *deny*-list alone would let a new
 page serve a sponsor by default, which is the opposite of the stated intent ("a future page cannot opt
 itself in"). The permit-list is the rule that makes that sentence true; the deny-list is the belt.
@@ -354,8 +366,10 @@ CSS, or a single vertical.
 3. Rotation, frequency capping, flight dates, or more than one creative per surface.
 4. Per-impression or per-click measurement, invoicing, or delivery reconciliation.
 5. A self-serve advertiser surface, approval workflow, rate cards, or creative A/B.
-6. Ads on the operator plane, the auth spine, money/legal surfaces, exports, email, or over masked
-   fields — at any tier, in any future version.
+6. Ads on the operator plane, the auth spine, money/legal surfaces, exports or email — at any tier,
+   in any future version. **Masked values are excluded at the input, not the DOM**: no rule here
+   inspects a page for `%Masked{}` (D8), so a permitted page that also renders `••••` may show a
+   strip, and the enforced property is that the decision is never handed a field.
 7. The rail, the in-content card and the micro-units until the third-column work is paid for.
 8. Ads in a white-label or enterprise deployment: the slot is removable by config, and the paid tiers
    are ad-free structurally.
