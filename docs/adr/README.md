@@ -6,7 +6,7 @@ decision in one clause. Read the ADR itself before changing anything it governs 
 
 Numbering is chronological, not thematic; the columns below group them by concern so you can
 scan for "everything about the vault" or "everything about the operator plane" without
-reading all 57.
+reading all 58.
 
 ## Vault, crypto-shred, audit
 
@@ -188,7 +188,15 @@ reading all 57.
 
 ---
 
-57 ADRs total. All are `Status: Accepted` except ADR-025 (`Proposed (deferred)`) and **ADR-048**
+## The sponsored tier (WS-ADS)
+
+| # | Title | Decision |
+|---|---|---|
+| [057](ADR-057-sponsored-tier.md) | The sponsored tier: one shell slot decided at mount, one strip, and a flag that starts OFF | **PROPOSED (2026-12-02) — design only: no code, no flag row, no migration, no abbrev row, no host configured, no sponsor signed.** Transcribes the FreeBuff idea for an ERP (free because a sponsor paid; the sponsor never sees tenant data) and decides it in its §1 honest assessment: display ads in financial software are a trust hazard, contextual CPMs are single-digit-hundreds a month at 25k pageviews, the strong version is a few **direct** flat-fee placements, and the mechanism is only worth building generically with one sponsor. Twelve decisions: the unit is a **shell slot** in `app_shell/1` inside `<main>` (**0 authored LOC** for a vertical), and the decision is made **once at mount** by a view-scoped `on_mount` the tenant wrapper's `__using__` attaches to every wrapper page (`Samen.Web.Tenant.Sponsor` — view hooks run after the `live_session`'s, so it consumes the org `TenantAuthz` already pinned; 0 router and 0 host edits, and the authz chokepoint is left untouched rather than hosting the ad path) because `tenant_shell/2` **is** `render/1` and runs on every diff; the **strip is the only v0 unit** — 728×90 at ≥1080px, 468×60 at 900–1079px, nothing below 900 — with the 226×140 sidebar rail (83 page-owned sidebars), the 300×250 in-content card and the micro-units deferred with measured reasons, at the accepted cost that the shell can only place the strip above the page's own topbar; **one config list + `Samen.Ads.decide/1`/`pick/2`**, no table, migration, abbrev or catalog entry, and `pick/2` takes `{surface, org_id}` and nothing else so PII targeting is **unrepresentable** rather than validated (the ADR-034 write gate is not needed); fail-honest throughout — no sponsor, flag OFF, unknown/denied surface, `:ad_free` plan, entitlement error **or an unverifiable ad-free answer** ⇒ render nothing (no box, no placeholder, no layout shift); the kill switch is ADR-020's `ads.server_enabled`, **OFF before any flag row exists** (unknown flag and cache error both evaluate off), with per-org ad-free via the existing `Entitlement.entitled?/4` `{:ok, true}` only; the surface rule is a **permit-list with a deny-list backstop** — 54 of the 83 wrapper pages excluded by namespace (billing 7, erp 12, finance 4, banking 3, settings 7, auth/onboarding/tenant 4, grant-personnel/csv 3, notifications/chat/ai 11, notes 3), 29 left for the config to name one — correcting the design record's deny-list wording, which would have let a new page serve a sponsor by default; the gate is three assertions added to the existing `tenant_shell_coverage_test.exs` (**no new `mix` task** — including that every wrapper page's `__live__` lifecycle still carries the sponsor hook) plus six ADS sabotages, and the masking trio runs on a CRM contacts page because money surfaces are ad-free and cannot be the ad surface; markup is first-party, zero-JS, `rel="sponsored noopener noreferrer"`, no cookie and no impression stored; **nothing is measured**, so nothing is billable per unit, and the retired four-resource design (`Campaign`/`Creative`/`Placement`/`Selection`, a `Provider` behaviour, phases 0–5) is rejected because a query on the shell path would run on every diff, it costs ~6–8× the code for one advertiser, and validating targeting is weaker than having no targeting API. Only three triggers bring it back: a second advertiser, impression invoicing, or an audit requirement for per-creative delivery records — behind the unchanged `decide/1` and `:samen_sponsor` assign. |
+
+---
+
+58 ADRs total. All are `Status: Accepted` except ADR-025 (`Proposed (deferred)`) and **ADR-048**
 (`PROPOSED` — draft only, no code authored, six decisions + six open questions all OPEN,
 awaiting operator ratification), **ADR-052** (`PROPOSED` — design complete and filed ahead of
 the build; Lane A's dev-only probe is BUILT, Lane B is NOT STARTED, §8 D1–D5 all OPEN), and
@@ -208,7 +216,7 @@ touched), all eighteen decisions TAKEN and the five operator-facing calls record
 rationales in its "Ratification" section; and **ADR-055** is `Accepted` (2026-10-27) — the
 ruling on the dormant ERP module sets (**DELETE**; 89 files, 87 never-created tables, 89 abbrev rows
 to retire, 509 tautological tests), **execution NOT STARTED** (no file deleted, no abbrev row
-touched); and **ADR-056** is `PROPOSED` (2026-11-22) — its L1.1 migration contract is implemented, but L1.2+ is not; within it the operator RATIFIED OD-1 (the Inventory `logistics:` branch), the L1 half of OD-2 (`:fulfill` keeps its full-order shape with the shared lot refusal; `Shipment :ship` is the partial path) and OD-7 (repair E13/E14 in L4/L5) on 2026-11-22, while OD-2's L1b half and OD-3–OD-6 remain deferred to their phases. If you add a new one, append a row here in the same pass
+touched); and **ADR-056** is `PROPOSED` (2026-11-22) — its L1.1 migration contract is implemented, but L1.2+ is not; within it the operator RATIFIED OD-1 (the Inventory `logistics:` branch), the L1 half of OD-2 (`:fulfill` keeps its full-order shape with the shared lot refusal; `Shipment :ship` is the partial path) and OD-7 (repair E13/E14 in L4/L5) on 2026-11-22, while OD-2's L1b half and OD-3–OD-6 remain deferred to their phases; and **ADR-057** is `PROPOSED` (2026-12-02) — design only: no code, no flag row, no migration, no abbrev row and no host configured, with §1's honest assessment as its ratification test and the strip as its only v0 unit. If you add a new one, append a row here in the same pass
 (`docs/guides/cookbook.md`'s claim-evidence discipline applies to this index too — keep it honest,
 not aspirational).
 
