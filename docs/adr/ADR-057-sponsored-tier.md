@@ -371,8 +371,12 @@ CSS, or a single vertical.
    inspects a page for `%Masked{}` (D8), so a permitted page that also renders `••••` may show a
    strip, and the enforced property is that the decision is never handed a field.
 7. The rail, the in-content card and the micro-units until the third-column work is paid for.
-8. Ads in a white-label or enterprise deployment: the slot is removable by config, and the paid tiers
-   are ad-free structurally.
+8. Ads in a white-label or enterprise deployment: the paid tiers are ad-free structurally, and the
+   *serving* is removable by config — `ads.server_enabled` OFF, or no sponsor named for the surface,
+   and `AdSlot` emits no markup and reserves no space. The **slot itself is code**: it is one line in
+   `app_shell/1`, present in every deployment that renders that shell. A host that wants it
+   physically absent edits its own fork's shell; the enterprise answer is the ad-free structure, not
+   a deleted slot.
 
 ## References
 
