@@ -12,6 +12,14 @@ defmodule Samen.MailboxVendorFreeTest do
   """
   use ExUnit.Case, async: true
 
+  # Both probes read from the shared memoized tree (`SamenCore.Support.LibTree`,
+  # ONE read per run) rather than walking `lib` themselves; the seam probe filters
+  # that same list to `samen/mailbox/` instead of re-globbing the subdirectory. The
+  # headroom covers that single read under full-suite file-server contention.
+  @moduletag timeout: 180_000
+
+  alias SamenCore.Support.LibTree
+
   @lib_root Path.expand("../lib", __DIR__)
   @mix_exs Path.expand("../mix.exs", __DIR__)
 
@@ -44,11 +52,10 @@ defmodule Samen.MailboxVendorFreeTest do
   describe "samen_core/lib is mailbox-vendor clean" do
     test "no vendor mailbox module or endpoint is referenced anywhere in lib" do
       offenders =
-        for path <- ex_files(@lib_root),
-            content = File.read!(path),
+        for {path, content} <- LibTree.sources(@lib_root),
             token <- @vendor_tokens,
             String.contains?(content, token),
-            do: {Path.relative_to(path, @lib_root), token}
+            do: {path, token}
 
       assert offenders == [],
              "samen_core must never name a mailbox vendor (dispatch is host config): " <>
@@ -59,12 +66,17 @@ defmodule Samen.MailboxVendorFreeTest do
       seam = Path.join(@lib_root, "samen/mailbox")
       assert File.dir?(seam)
 
-      for path <- ex_files(seam) do
-        content = File.read!(path)
+      # The SAME memoized tree read, filtered to the seam — not a second glob.
+      seam_sources =
+        for {path, content} <- LibTree.sources(@lib_root),
+            String.starts_with?(path, "samen/mailbox/"),
+            do: {path, content}
 
-        for token <- @vendor_tokens do
-          refute String.contains?(content, token), "#{path} names vendor token #{token}"
-        end
+      assert seam_sources != [],
+             "the mailbox seam sweep found no source files — path regression, not a clean seam"
+
+      for {path, content} <- seam_sources, token <- @vendor_tokens do
+        refute String.contains?(content, token), "#{path} names vendor token #{token}"
       end
     end
   end
@@ -76,6 +88,4 @@ defmodule Samen.MailboxVendorFreeTest do
       refute String.contains?("the mailbox seam is behaviour-only", "SamenImap")
     end
   end
-
-  defp ex_files(root), do: Path.wildcard(Path.join(root, "**/*.ex"))
 end

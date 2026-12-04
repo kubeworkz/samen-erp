@@ -19,7 +19,16 @@ defmodule Samen.Fleet.ConsumerSweepTest do
   """
   use ExUnit.Case, async: true
 
-  @fleet_lib Path.expand("../../lib/samen/fleet", __DIR__)
+  # The sweep reads `lib/samen/fleet` out of the shared memoized tree
+  # (`SamenCore.Support.LibTree`, ONE read of `lib` per run) instead of globbing the
+  # subdirectory itself. The headroom covers that single shared read under
+  # full-suite file-server contention; the AST scan itself is milliseconds.
+  @moduletag timeout: 180_000
+
+  alias SamenCore.Support.LibTree
+
+  @lib_root Path.expand("../../lib", __DIR__)
+  @fleet_lib Path.join(@lib_root, "samen/fleet")
 
   @forbidden [
     [:Samen, :Impersonation],
@@ -46,16 +55,24 @@ defmodule Samen.Fleet.ConsumerSweepTest do
   end
 
   test "GREEN — no Samen.Fleet.* module references Impersonation / Reveal / PiiResolution" do
-    files = Path.wildcard(Path.join(@fleet_lib, "**/*.ex"))
-    assert files != [], "the fleet lib sweep found no source files — path regression"
+    assert File.dir?(@fleet_lib), "the fleet lib is missing — path regression"
+
+    # The SAME memoized tree read as the other INV-4 probes, filtered to the fleet
+    # subtree; paths stay relative to `lib/samen/fleet` so failure messages read as
+    # they did when this globbed the subdirectory directly.
+    sources =
+      for {"samen/fleet/" <> path, content} <- LibTree.sources(@lib_root),
+          do: {path, content}
+
+    assert sources != [], "the fleet lib sweep found no source files — path regression"
 
     offenders =
-      for path <- files,
-          ast = Code.string_to_quoted!(File.read!(path)),
+      for {path, content} <- sources,
+          ast = Code.string_to_quoted!(content),
           parts <- aliases(ast),
           references_forbidden?(parts),
           uniq: true,
-          do: {Path.relative_to(path, @fleet_lib), Module.concat(parts)}
+          do: {path, Module.concat(parts)}
 
     assert offenders == [],
            "a Samen.Fleet.* module WIRES IN impersonation/reveal/PII machinery: #{inspect(offenders)}"

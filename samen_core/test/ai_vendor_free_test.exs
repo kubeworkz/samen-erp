@@ -9,6 +9,14 @@ defmodule Samen.AI.VendorFreeTest do
   """
   use ExUnit.Case, async: true
 
+  # The two `lib` probes must read every `.ex` in `samen_core/lib`; they take the
+  # shared memoized tree (`SamenCore.Support.LibTree`, one read per run) instead of
+  # walking it each. The headroom covers that single read going through the file
+  # server under full-suite concurrency; the matching is milliseconds.
+  @moduletag timeout: 180_000
+
+  alias SamenCore.Support.LibTree
+
   @lib_root Path.expand("../lib", __DIR__)
   @mix_exs Path.expand("../mix.exs", __DIR__)
 
@@ -37,8 +45,8 @@ defmodule Samen.AI.VendorFreeTest do
     test "zero case-insensitive 'anthropic' occurrences anywhere in lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.map(fn p -> {rel(p), count(File.read!(p), "anthropic")} end)
+        |> LibTree.sources()
+        |> Enum.map(fn {p, content} -> {p, count(content, "anthropic")} end)
         |> Enum.filter(fn {_p, n} -> n > 0 end)
 
       assert offenders == [], "unexpected 'anthropic' leaked into samen_core/lib: #{inspect(offenders)}"
@@ -47,9 +55,9 @@ defmodule Samen.AI.VendorFreeTest do
     test "no SamenAnthropic module is referenced from samen_core/lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.filter(fn p -> String.contains?(File.read!(p), "SamenAnthropic") end)
-        |> Enum.map(&rel/1)
+        |> LibTree.sources()
+        |> Enum.filter(fn {_p, content} -> String.contains?(content, "SamenAnthropic") end)
+        |> Enum.map(fn {p, _content} -> p end)
 
       assert offenders == [],
              "samen_core must never reference the samen_anthropic adapter module by name " <>
@@ -64,9 +72,6 @@ defmodule Samen.AI.VendorFreeTest do
       assert count("the kernel is hand-built", "anthropic") == 0
     end
   end
-
-  defp ex_files(root), do: Path.wildcard(Path.join(root, "**/*.ex"))
-  defp rel(path), do: Path.relative_to(path, @lib_root)
 
   defp count(content, needle) do
     content |> String.downcase() |> String.split(String.downcase(needle)) |> length() |> Kernel.-(1)
