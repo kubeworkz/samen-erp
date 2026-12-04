@@ -29,6 +29,25 @@ defmodule SamenCore.Support.LibTree do
       as `{path_relative_to_root, source}`, in `Path.wildcard/1`'s (sorted)
       order — the same enumeration and the same `File.read!/1` the probes did
       inline, so `relative/2` path shapes in failure messages are unchanged.
+
+  ## Who deliberately does NOT use this (don't re-litigate)
+
+  Three other lib sweeps stay on their own globs on purpose:
+
+    * `test/chokepoint_test.exs` — its RED PATH copies `lib/` into a scratch dir
+      because the sabotage twin has to WRITE a rogue `Crypto.decrypt(` file and
+      re-run `Samen.Chokepoint.single_chokepoint/1` over it. A mutable copy is the
+      instrument; planting into this memoized pristine tree would mutate real
+      `lib/` under `async: true` and poison the entry for every other consumer.
+      (Its real-tree tests call that production API on a directory by contract, so
+      they have no inline read to replace either.)
+    * `test/ai/chokepoint_anti_bypass_probe_test.exs` and
+      `test/delivery/chokepoint_anti_bypass_probe_test.exs` — multi-root scope by
+      design (10-11 `lib/` roots across samen_web, the adapter packages, the
+      verticals and `spikes/*/lib`) plus generator `.eex` templates scanned as
+      text. This reader takes ONE `lib_root` and only `**/*.ex`, so reusing it
+      would shrink the scanned surface rather than speed it up; their cost is
+      per-file AST/regex work, not the read.
   """
 
   @doc """
