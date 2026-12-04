@@ -26,6 +26,15 @@ defmodule Samen.Billing.VendorFreeTest do
   """
   use ExUnit.Case, async: true
 
+  # The two `lib` probes below must read every `.ex` in `samen_core/lib`. They share
+  # ONE memoized tree read (`SamenCore.Support.LibTree`) rather than walking it each;
+  # that single read still goes through the file server under full-suite concurrency,
+  # which is what blew the 60s default (SamenStripe probe, stacked in `File.read!/2`).
+  # The matching the probe does is milliseconds.
+  @moduletag timeout: 180_000
+
+  alias SamenCore.Support.LibTree
+
   @lib_root Path.expand("../lib", __DIR__)
   @mix_exs Path.expand("../mix.exs", __DIR__)
 
@@ -67,8 +76,8 @@ defmodule Samen.Billing.VendorFreeTest do
     test "zero case-insensitive 'stripe' occurrences ANYWHERE in samen_core/lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.map(fn path -> {relative(path), count_occurrences(File.read!(path), "stripe")} end)
+        |> LibTree.sources()
+        |> Enum.map(fn {path, content} -> {path, count_occurrences(content, "stripe")} end)
         |> Enum.filter(fn {_path, count} -> count > 0 end)
 
       assert offenders == [],
@@ -81,8 +90,7 @@ defmodule Samen.Billing.VendorFreeTest do
     test "no SamenStripe (or other vendor adapter) module is referenced from samen_core/lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.map(fn path -> {relative(path), File.read!(path)} end)
+        |> LibTree.sources()
         |> Enum.filter(fn {_path, content} ->
           String.contains?(content, "SamenStripe") or String.contains?(content, "Elixir.SamenStripe")
         end)
@@ -95,12 +103,6 @@ defmodule Samen.Billing.VendorFreeTest do
 
   # ---------------------------------------------------------------------------
   # Helpers
-
-  defp ex_files(root) do
-    Path.wildcard(Path.join(root, "**/*.ex"))
-  end
-
-  defp relative(path), do: Path.relative_to(path, @lib_root)
 
   defp count_occurrences(content, needle) do
     content

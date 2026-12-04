@@ -13,6 +13,16 @@ defmodule Samen.Delivery.VendorFreeTest do
   """
   use ExUnit.Case, async: true
 
+  # The four `lib` probes below must read every `.ex` in `samen_core/lib`. They all
+  # take their source list from `SamenCore.Support.LibTree` (ONE read per run)
+  # instead of walking the tree each, but that single read still traverses the file
+  # server while 24 async cases hammer it — a 60s default once reported that IO
+  # contention as a timeout (SES token probe, stacked in `File.read!/2`). The
+  # matching the probe does is milliseconds; the headroom is for the read.
+  @moduletag timeout: 180_000
+
+  alias SamenCore.Support.LibTree
+
   @lib_root Path.expand("../lib", __DIR__)
   @mix_exs Path.expand("../mix.exs", __DIR__)
 
@@ -37,8 +47,8 @@ defmodule Samen.Delivery.VendorFreeTest do
     test "zero case-insensitive 'postmark' occurrences anywhere in lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.map(fn path -> {relative(path), count_occurrences(File.read!(path), "postmark")} end)
+        |> LibTree.sources()
+        |> Enum.map(fn {path, content} -> {path, count_occurrences(content, "postmark")} end)
         |> Enum.filter(fn {_path, count} -> count > 0 end)
 
       assert offenders == [],
@@ -48,8 +58,7 @@ defmodule Samen.Delivery.VendorFreeTest do
     test "no SamenPostmark module is referenced from samen_core/lib" do
       offenders =
         @lib_root
-        |> ex_files()
-        |> Enum.map(fn path -> {relative(path), File.read!(path)} end)
+        |> LibTree.sources()
         |> Enum.filter(fn {_path, content} ->
           String.contains?(content, "SamenPostmark") or String.contains?(content, "Elixir.SamenPostmark")
         end)
@@ -114,19 +123,13 @@ defmodule Samen.Delivery.VendorFreeTest do
   end
 
   defp lib_vendor_offenders(tokens) do
-    @lib_root
-    |> ex_files()
-    |> Enum.flat_map(fn path ->
-      content = File.read!(path)
-      for token <- tokens, count_occurrences(content, token) > 0, do: {relative(path), token}
-    end)
+    # One memoized tree read (`SamenCore.Support.LibTree`), then every token per
+    # source — so each probe pays matching, not another walk of `lib`.
+    for {path, content} <- LibTree.sources(@lib_root),
+        token <- tokens,
+        count_occurrences(content, token) > 0,
+        do: {path, token}
   end
-
-  defp ex_files(root) do
-    Path.wildcard(Path.join(root, "**/*.ex"))
-  end
-
-  defp relative(path), do: Path.relative_to(path, @lib_root)
 
   defp count_occurrences(content, needle) do
     content
