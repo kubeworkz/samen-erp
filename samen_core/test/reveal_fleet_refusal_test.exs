@@ -11,6 +11,9 @@ defmodule Samen.RevealFleetRefusalTest do
   use ExUnit.Case, async: true
 
   alias Samen.Fleet.{AdminActor, HeartbeatActor}
+  alias SamenCore.Support.LibTree
+
+  @lib_root Path.expand("../lib", __DIR__)
 
   defmodule PermissiveGrant do
     @moduledoc "A grant checker that approves EVERYTHING — the anti-tautology instrument."
@@ -78,16 +81,20 @@ defmodule Samen.RevealFleetRefusalTest do
 
   describe "structural probe — no Samen.Fleet.* module references Impersonation/Reveal/PiiResolution as a CONSUMER" do
     test "Samen.Fleet.* source never calls into Samen.Impersonation/PiiResolution (§6.4(c) shape, T83 owns the full RP-J-6(b/c) probe)" do
-      fleet_files = Path.wildcard(Path.join(File.cwd!(), "lib/samen/fleet/**/*.ex"))
+      # The shared memoized lib tree (`SamenCore.Support.LibTree`), filtered to the
+      # seam — this probe never walks `lib/samen/fleet` itself.
+      fleet_sources =
+        for {path, content} <- LibTree.sources(@lib_root),
+            String.starts_with?(path, "samen/fleet/"),
+            do: {path, content}
 
-      refute Enum.empty?(fleet_files), "expected to find Samen.Fleet.* source files"
+      refute Enum.empty?(fleet_sources), "expected to find Samen.Fleet.* source files"
 
       offenders =
-        for file <- fleet_files,
-            contents = File.read!(file),
+        for {path, contents} <- fleet_sources,
             String.contains?(contents, "Samen.Impersonation.") or
               String.contains?(contents, "Samen.Api.PiiResolution") do
-          file
+          path
         end
 
       assert offenders == [],
