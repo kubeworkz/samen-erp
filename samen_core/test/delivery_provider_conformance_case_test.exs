@@ -39,7 +39,12 @@ defmodule Samen.Delivery.ProviderConformanceCaseNonVacuityTest do
         # canned receipt path (used by §4.5(b)) is unchanged.
         case Map.get(config, :transport) do
           fun when is_function(fun, 1) ->
-            _ = fun.(%{"To" => "toy-recipient@example.test", "MessageID" => receipt.provider_message_id})
+            _ =
+              fun.(%{
+                "To" => "toy-recipient@example.test",
+                "MessageID" => receipt.provider_message_id
+              })
+
             {:ok, receipt}
 
           _ ->
@@ -60,7 +65,7 @@ defmodule Samen.Delivery.ProviderConformanceCaseNonVacuityTest do
            %ProviderEvent{
              provider: :toy,
              event_id: decoded["id"],
-             kind: String.to_existing_atom(decoded["kind"]),
+             kind: event_kind(decoded["kind"]),
              provider_message_id: decoded["message_id"],
              occurred_at: parse_occurred_at(decoded["occurred_at"]),
              payload: redact_payload(decoded)
@@ -103,6 +108,19 @@ defmodule Samen.Delivery.ProviderConformanceCaseNonVacuityTest do
       Map.drop(payload, @pii_keys)
     end
 
+    # The vendor's raw string is mapped onto the bounded, samen-owned enum (ADR-038 §4.4:
+    # `ProviderEvent.kind` is "the bounded, samen-owned enum — unknown vendor events map to
+    # `:unhandled`"). `String.to_existing_atom/1` was a latent trap: it raises unless some
+    # OTHER module happened to have interned the atom, so the suite's colour depended on load
+    # order rather than on this adapter — a real mapping regression would have looked identical.
+    # An unknown kind is now a VALUE (`:unhandled`), never an exception and never a new atom.
+    defp event_kind("delivered"), do: :delivered
+    defp event_kind("bounce"), do: :bounce
+    defp event_kind("complaint"), do: :complaint
+    defp event_kind("open"), do: :open
+    defp event_kind("click"), do: :click
+    defp event_kind(_unknown), do: :unhandled
+
     defp find_header(headers) do
       case Enum.find_value(headers, fn {k, v} -> if k == "toy-signature", do: v end) do
         nil -> {:error, :malformed_header}
@@ -124,4 +142,52 @@ defmodule Samen.Delivery.ProviderConformanceCaseNonVacuityTest do
     provider: Samen.Delivery.ProviderConformanceCaseNonVacuityTest.ToyProvider,
     fixtures: "test/fixtures/toy_conformance",
     capabilities: [:deliverability_webhooks, :inbound]
+end
+
+defmodule Samen.Delivery.ToyProviderEventKindTest do
+  @moduledoc """
+  The toy adapter's `ProviderEvent.kind` mapping, asserted DIRECTLY.
+
+  `ProviderConformanceCase` asserts that a valid webhook parses — but not which bounded kind it
+  maps onto, so a mapping regression (`delivered` → `:bounce`) kept the whole suite green (and
+  the old `String.to_existing_atom/1` made the same assertion raise or pass depending on which
+  OTHER module happened to have interned the atom). These tests make the mapping refutable and
+  pin the fallback ADR-038 §4.4 requires: an unknown vendor event is `:unhandled` — never an
+  exception, and never an atom minted from remote input.
+  """
+  use ExUnit.Case, async: true
+
+  alias Samen.Delivery.ProviderConformanceCaseNonVacuityTest.ToyProvider
+  alias Samen.Webhook.Signer
+
+  @secret "toy-secret-xyz-0123456789abcdef"
+
+  test "a vendor event kind maps onto the bounded samen enum" do
+    assert {:ok, %{kind: :delivered}} = parse("delivered")
+    assert {:ok, %{kind: :bounce}} = parse("bounce")
+    assert {:ok, %{kind: :complaint}} = parse("complaint")
+    assert {:ok, %{kind: :open}} = parse("open")
+    assert {:ok, %{kind: :click}} = parse("click")
+  end
+
+  test "an unknown vendor kind is :unhandled and mints no atom" do
+    assert {:ok, event} = parse("vendor_invented_this_kind")
+    assert event.kind == :unhandled
+
+    assert_raise ArgumentError, fn -> String.to_existing_atom("vendor_invented_this_kind") end
+  end
+
+  # Mirrors the fixture's signed request exactly (`test/fixtures/toy_conformance`).
+  defp parse(kind) do
+    body =
+      Jason.encode!(%{
+        "id" => "evt_toy_kind",
+        "kind" => kind,
+        "message_id" => "toy-msg-1",
+        "occurred_at" => DateTime.to_iso8601(DateTime.utc_now())
+      })
+
+    headers = [{"toy-signature", Signer.sign(body, System.os_time(:second), @secret)}]
+    ToyProvider.verify_and_parse_event(body, headers, %{secret: @secret})
+  end
 end

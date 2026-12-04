@@ -79,6 +79,7 @@ defmodule Samen.FinanceReserveTest do
     ctx = books!(admin, org)
     item = item!(admin, org, ctx.inventory, %{sku: "SOC-AGE"})
     warehouse = warehouse!(admin, org)
+    receipt = booked_on()
     _stock = stock!(org, item, warehouse, 100, 100)
 
     policy = policy!(admin, org, %{name: "18-month FG", basis: :age, age_months: 18, pct: 100})
@@ -86,15 +87,18 @@ defmodule Samen.FinanceReserveTest do
     levels_before = levels(org)
     ledger_before = ledger(org)
 
-    # Today's receipt is NOT 18 months old yet.
-    fresh = assess(org, policy, ~D[2026-11-01])
-    assert fresh.cutoff == ~D[2025-05-01]
+    # The month-shift arithmetic is date-independent, and pinned exactly here.
+    assert ReserveAssessment.cutoff_for(policy, ~D[2028-06-01]) == ~D[2026-12-01]
+
+    # Assessed ON the receipt's day, the cut sits 18 months behind it: nothing is aged yet.
+    fresh = assess(org, policy, receipt)
+    assert Date.compare(fresh.cutoff, receipt) == :lt
     assert fresh.candidates == []
     assert fresh.total_cents == 0
 
-    # 19 months ahead, the cut (2026-12-01) is past the receipt's date.
-    aged = assess(org, policy, ~D[2028-06-01])
-    assert aged.cutoff == ~D[2026-12-01]
+    # Far enough ahead, the cut has passed the receipt's day: the whole layer is aged.
+    aged = assess(org, policy, aged_on())
+    assert Date.compare(aged.cutoff, receipt) == :gt
 
     [candidate] = aged.candidates
     assert candidate.item_id == item.id
@@ -123,7 +127,7 @@ defmodule Samen.FinanceReserveTest do
 
     policy = policy!(admin, org, %{name: "18-month FG", basis: :age, age_months: 18, pct: 100})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2028-06-01])
+    assert {:ok, draft} = draft(tenant, org, policy, aged_on())
 
     assert draft.status == :draft
     assert draft.amount_cents == 10_000
@@ -154,7 +158,8 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "18-month FG", basis: :age, age_months: 18, pct: 100})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2028-06-01])
+    as_of = aged_on()
+    assert {:ok, draft} = draft(tenant, org, policy, as_of)
 
     assert {:gated, approval_id} = gate(draft, tenant)
 
@@ -189,7 +194,7 @@ defmodule Samen.FinanceReserveTest do
     [entry] = entries(org)
     assert entry.id == posted.entry_id
     assert entry.status == :posted
-    assert entry.entry_date == ~D[2028-06-01]
+    assert entry.entry_date == as_of
     assert entry.source_key == "reserve_write_down"
     assert entry.source_id == draft.id
 
@@ -239,7 +244,7 @@ defmodule Samen.FinanceReserveTest do
         applies_to: [item.id]
       })
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, draft} = draft(tenant, org, policy, booked_on())
     assert draft.amount_cents == 50_000
 
     assert {:gated, id} = gate(draft, tenant)
@@ -274,21 +279,21 @@ defmodule Samen.FinanceReserveTest do
     policy = policy!(admin, org, %{name: "Third", basis: :item, pct: 33, applies_to: [item.id]})
 
     # 3 × 3.33 = 9.99; 33% = 3.2967 → 3.30 (half-up on whole cents).
-    assert {:ok, first} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, first} = draft(tenant, org, policy, booked_on())
     assert first.amount_cents == 330
 
     assert {:gated, id1} = gate(first, tenant)
     assert {:ok, _, _} = decide(id1)
 
     # Remaining 6.69; 33% = 2.2077 → 2.21.
-    assert {:ok, second} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, second} = draft(tenant, org, policy, booked_on())
     assert second.amount_cents == 221
 
     assert {:gated, id2} = gate(second, tenant)
     assert {:ok, _, _} = decide(id2)
 
     # Remaining 4.48; 33% = 1.4784 → 1.48.
-    assert {:ok, third} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, third} = draft(tenant, org, policy, booked_on())
     assert third.amount_cents == 148
 
     # The entries stay separate facts; nothing was rewritten.
@@ -308,15 +313,15 @@ defmodule Samen.FinanceReserveTest do
 
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, draft} = draft(tenant, org, policy, booked_on())
     assert {:gated, id} = gate(draft, tenant)
     assert {:ok, _, _} = decide(id)
 
-    assert {:error, %Ash.Error.Invalid{} = err} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:error, %Ash.Error.Invalid{} = err} = draft(tenant, org, policy, booked_on())
     assert Exception.message(err) =~ "nothing to draft"
 
     # The read agrees: there is no candidate left.
-    assert assess(org, policy, ~D[2026-11-01]).candidates == []
+    assert assess(org, policy, booked_on()).candidates == []
   end
 
   # ── r7: drift ──────────────────────────────────────────────────────────────
@@ -332,7 +337,7 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:ok, stale} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, stale} = draft(tenant, org, policy, booked_on())
     assert stale.amount_cents == 10_000
 
     # More stock arrives after the proposal was built: the assessment now says
@@ -347,7 +352,7 @@ defmodule Samen.FinanceReserveTest do
     assert entries(org) == []
 
     # CONTROL: a draft built from the stock that is actually there posts.
-    assert {:ok, fresh} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, fresh} = draft(tenant, org, policy, booked_on())
     assert fresh.amount_cents == 20_000
 
     assert {:gated, id2} = gate(fresh, tenant)
@@ -368,11 +373,16 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2026-11-01])
+    assessed_on = booked_on()
+    assert {:ok, draft} = draft(tenant, org, policy, assessed_on)
 
     period =
       FiscalPeriod
-      |> Ash.Changeset.for_create(:create, %{org_id: org, year: 2026, month: 11}, scope: admin)
+      |> Ash.Changeset.for_create(
+        :create,
+        %{org_id: org, year: assessed_on.year, month: assessed_on.month},
+        scope: admin
+      )
       |> Ash.create!()
 
     assert {:ok, %{status: :closed}} =
@@ -385,9 +395,16 @@ defmodule Samen.FinanceReserveTest do
     assert reload(draft).status == :draft
     assert entries(org) == []
 
-    # CONTROL: December is open, so a draft dated there posts.
-    assert {:ok, december} = draft(tenant, org, policy, ~D[2026-12-01])
-    assert {:gated, id2} = gate(december, tenant)
+    # CONTROL: the month AFTER the closed one is open, so a draft dated there posts.
+    open_month =
+      Date.new!(
+        assessed_on.year + div(assessed_on.month, 12),
+        rem(assessed_on.month, 12) + 1,
+        1
+      )
+
+    assert {:ok, open_draft} = draft(tenant, org, policy, open_month)
+    assert {:gated, id2} = gate(open_draft, tenant)
     assert {:ok, _, _} = decide(id2)
     assert length(entries(org)) == 1
   end
@@ -406,7 +423,7 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, draft} = draft(tenant, org, policy, booked_on())
     assert {:gated, id} = gate(draft, tenant)
 
     reason = decide_error(id)
@@ -433,7 +450,7 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:error, %Ash.Error.Invalid{} = err} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:error, %Ash.Error.Invalid{} = err} = draft(tenant, org, policy, booked_on())
     assert Exception.message(err) =~ "SOC-UNLINKED"
     assert journal_entries(org) == []
   end
@@ -482,7 +499,7 @@ defmodule Samen.FinanceReserveTest do
     _stock = stock!(org, item, warehouse, 100, 100)
     policy = policy!(admin, org, %{name: "Full", basis: :item, pct: 100, applies_to: [item.id]})
 
-    assert {:ok, draft} = draft(tenant, org, policy, ~D[2026-11-01])
+    assert {:ok, draft} = draft(tenant, org, policy, booked_on())
     assert {:gated, id} = gate(draft, tenant)
     assert {:ok, _, _} = decide(id)
 
@@ -502,6 +519,19 @@ defmodule Samen.FinanceReserveTest do
 
     assert header_message =~ "final"
   end
+
+  # ── time anchors ──────────────────────────────────────────────────────────
+
+  # `stock!` records a movement on the day it is created (`Date.utc_today/0`), so an
+  # assessment date hard-coded in the future expires: the 18-month cut eventually overtakes the
+  # receipt and a "nothing is aged yet" fixture starts finding candidates (observed 2026-12-02,
+  # when the fixed `~D[2028-06-01]` cut reached 2026-12-01 and the receipt of the day was
+  # 2026-12-03). Every date below is derived from the day the fixtures themselves run.
+  defp booked_on, do: Date.utc_today()
+
+  # ~19.7 months past the receipt: comfortably beyond the 18-month cut, so an :age assessment
+  # sees every unit on hand as aged, whatever today is.
+  defp aged_on, do: Date.add(booked_on(), 600)
 
   # ── fixture ────────────────────────────────────────────────────────────────
 
