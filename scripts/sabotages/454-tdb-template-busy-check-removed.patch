@@ -1,0 +1,31 @@
+# SABOTAGE: TDB-3 (the pre-migrated template boot, `Samen.TestDb`) — the busy check is gone.
+# `busy_sessions/2` reports zero whatever is attached to the template, so the clone runs
+# against a database in use and Postgres answers `source database is being accessed by other
+# users`. The boot must REPORT the attached session itself and fall back, never surface a
+# driver error.
+# APP: samen_core
+# TEST_FILES: test/samen/test_db_template_test.exs
+# MUST_FAIL: a template with an attached session is reported busy, never cloned
+diff --git a/samen_core/lib/samen/test_db.ex b/samen_core/lib/samen/test_db.ex
+--- a/samen_core/lib/samen/test_db.ex
++++ b/samen_core/lib/samen/test_db.ex
+@@ -769,17 +769,8 @@
+ 
+   # An unanswerable count is reported as 1 (busy), never 0: a probe that could not observe the
+   # template must not certify it as cloneable.
+-  defp busy_sessions(conn, name) do
+-    case Postgrex.query(
+-           conn,
+-           "SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()",
+-           [name],
+-           timeout: @default_timeout
+-         ) do
+-      {:ok, %Postgrex.Result{rows: [[n]]}} -> n
+-      _ -> 1
+-    end
+-  end
++  # SABOTAGE: the template is assumed idle whatever is attached to it.
++  defp busy_sessions(_conn, _template), do: 0
+ 
+   defp create_database!(conn, name, template) do
+     sql =

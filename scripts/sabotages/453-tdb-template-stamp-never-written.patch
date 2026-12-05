@@ -1,0 +1,62 @@
+# SABOTAGE: TDB-2 (the pre-migrated template boot, `Samen.TestDb`) — the stamp is never written.
+# The template database is created but carries no record of which migrations produced it, so
+# nothing can prove it current: every boot rebuilds it. A gate that never asserted the stamp
+# would not notice that staleness is now unchecked.
+# APP: samen_core
+# TEST_FILES: test/samen/test_db_template_test.exs
+# MUST_FAIL: the template carries exactly one stamp for the migrations on disk
+diff --git a/samen_core/lib/samen/test_db.ex b/samen_core/lib/samen/test_db.ex
+--- a/samen_core/lib/samen/test_db.ex
++++ b/samen_core/lib/samen/test_db.ex
+@@ -651,49 +651,8 @@
+     end
+   end
+ 
+-  defp write_stamp!(plan, config) do
+-    {:ok, conn} = single_conn(config, plan.template)
+-
+-    try do
+-      %Postgrex.Result{} =
+-        Postgrex.query!(
+-          conn,
+-          "CREATE SCHEMA IF NOT EXISTS #{@template_stamp_schema}",
+-          [],
+-          timeout: @default_timeout
+-        )
+-
+-      %Postgrex.Result{} =
+-        Postgrex.query!(
+-          conn,
+-          "CREATE TABLE IF NOT EXISTS #{@template_stamp_schema}.#{@template_stamp_table} " <>
+-            "(app text, migrations_hash text NOT NULL, built_at timestamptz NOT NULL DEFAULT now())",
+-          [],
+-          timeout: @default_timeout
+-        )
+-
+-      %Postgrex.Result{} =
+-        Postgrex.query!(
+-          conn,
+-          "DELETE FROM #{@template_stamp_schema}.#{@template_stamp_table}",
+-          [],
+-          timeout: @default_timeout
+-        )
+-
+-      %Postgrex.Result{} =
+-        Postgrex.query!(
+-          conn,
+-          "INSERT INTO #{@template_stamp_schema}.#{@template_stamp_table} " <>
+-            "(app, migrations_hash) VALUES ($1, $2)",
+-          [plan.app && to_string(plan.app), plan.hash],
+-          timeout: @default_timeout
+-        )
+-
+-      :ok
+-    after
+-      close_conn(conn)
+-    end
+-  end
++  # SABOTAGE: the template is created but never stamped, so no boot can prove it current.
++  defp write_stamp!(_plan, _config), do: :ok
+ 
+   # ── internals: maintenance connection + DDL ────────────────────────────────
+ 

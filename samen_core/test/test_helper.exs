@@ -66,6 +66,18 @@ Samen.AuditEvent.PartitionManager.ensure_upcoming_partitions(TestRepo, Date.utc_
 # is idempotent and never drops anything. (Real regression observed 2026-10-01 00:26 UTC.)
 Samen.AuditEvent.PartitionManager.ensure_recent_partitions(TestRepo, 1)
 
+# Capture the just-migrated schema as this app's pre-migrated template (see `Samen.TestDb`):
+# every later boot clones it (~1.4s) instead of replaying 122 migrations (~34s). This runs
+# AFTER the migrate and BEFORE any test, so the template only ever carries migration output;
+# it refuses outright unless `schema_migrations` equals the migration files on disk, and it
+# reports rather than raises — a capture failure is a slow boot, never a broken one.
+case Samen.TestDb.capture_template!(TestRepo) do
+  :captured -> IO.puts("Samen.TestDb: captured the migrated schema as this app's test template")
+  :current -> :ok
+  :skipped -> :ok
+  {:error, reason} -> IO.puts("Samen.TestDb: template capture skipped (#{inspect(reason)})")
+end
+
 # Start Oban (T1.6 same-tx reveal-grant auto-revoke) after the repo is up and
 # migrated. In :manual testing mode (config/test.exs) queues do not auto-execute:
 # `Oban.insert` writes the job row (so same-tx enqueue + rollback are observable)

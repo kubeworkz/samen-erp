@@ -1,0 +1,20 @@
+# SABOTAGE: TDB-1 (the pre-migrated template boot, `Samen.TestDb`) — the stamp always matches.
+# `clone_locked/5` accepts ANY stamped template as current, so a template built from an older
+# migration set is cloned into the target and the new migration never lands. The gate has to
+# notice the stale schema on its own: the boot reports a normal clone.
+# APP: samen_core
+# TEST_FILES: test/samen/test_db_template_test.exs
+# MUST_FAIL: a changed migration invalidates the template (no stale reuse)
+diff --git a/samen_core/lib/samen/test_db.ex b/samen_core/lib/samen/test_db.ex
+--- a/samen_core/lib/samen/test_db.ex
++++ b/samen_core/lib/samen/test_db.ex
+@@ -494,7 +494,8 @@
+     else
+       stamp = read_stamp(plan.template, config)
+ 
+-      if stamp != plan.hash do
++      # SABOTAGE: any template that HAS a stamp is treated as current.
++      if stamp == nil do
+         {:error, {:stamp_mismatch, stamp, plan.hash}}
+       else
+         with :ok <- await_template_idle!(plan.template, conn, template_attempts(opts)) do
