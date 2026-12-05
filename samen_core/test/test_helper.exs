@@ -35,17 +35,48 @@ System.at_exit(fn _ -> File.rm_rf!(kms_key_dir) end)
 # control file .../vector.control" error on a server without pgvector. Fail early with a
 # clear, actionable message instead. `pg_available_extensions` lists what CAN be installed
 # (i.e. the control file is present) — the exact prerequisite the migration needs.
-case TestRepo.query("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'") do
+#
+# The pre-check must report the OBSERVED fact, never a guess: a zero-row answer means the
+# extension is genuinely absent, while a query ERROR means availability is UNKNOWN (the query
+# never answered). Those two used to share one message, so a Postgres timeout under load
+# (parallel sabotage slices saturating the server) printed "pgvector not installed" and sent a
+# diagnosis after a non-existent environment gap. Both paths still HALT (fail-closed: the
+# migration hard-requires the extension, so the suite never proceeds on an unknown).
+extension_query = "SELECT 1 FROM pg_available_extensions WHERE name = 'vector'"
+
+case TestRepo.query(extension_query) do
   {:ok, %{num_rows: n}} when n >= 1 ->
     :ok
 
-  _ ->
+  {:ok, _no_rows} ->
     IO.puts(:stderr, [
       "\n",
       "pgvector (CREATE EXTENSION vector) not installed — see ADR-043 §7.1.\n",
       "The samen_core AI-embeddings migration hard-requires the Postgres `vector` extension.\n",
       "Install it (e.g. `brew install pgvector`, or build 0.8.0 from source against your pg\n",
-      "major) on the server backing SamenCore.TestRepo, then re-run.\n"
+      "major) on the server backing SamenCore.TestRepo, then re-run.\n",
+      "\n",
+      "(Observed: `pg_available_extensions` answered with NO row for 'vector'.)\n"
+    ])
+
+    System.halt(1)
+
+  {:error, reason} ->
+    IO.puts(:stderr, [
+      "\n",
+      "pgvector pre-check FAILED — availability is UNKNOWN, and this is NOT a verdict on\n",
+      "whether pgvector is installed. The pre-check query errored instead of answering:\n",
+      "  ",
+      extension_query,
+      "\n",
+      "The suite halts fail-closed either way (the AI-embeddings migration hard-requires the\n",
+      "`vector` extension, ADR-043 §7.1/M3), but do NOT read this as a missing extension.\n",
+      "A connection/pool timeout under load (e.g. parallel suites or sabotage slices\n",
+      "saturating the server) arrives here. Check the server's health, then re-run.\n",
+      "\n",
+      "Real error: ",
+      inspect(reason, pretty: true, limit: :infinity),
+      "\n"
     ])
 
     System.halt(1)
