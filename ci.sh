@@ -83,6 +83,39 @@ if ! bash "$REPO_ROOT/scripts/check_action_node_targets.sh"; then
   exit 1
 fi
 
+# --- TEST-CALENDAR PREFLIGHT (fail closed, seconds) -------------------------------------
+# A test fixture that hands the code under test a PINNED review/as-of anchor (`assessed_on:
+# ~D[2028-06-01]`) while the rows it assesses are stamped by that code (`Date.utc_today/0`)
+# does not fail when it is written: it fails when the calendar catches up. On 2026-12-02 that
+# is exactly what happened — samenerp went red with 220/221 passing on a commit that changed
+# no code, and samen_core/test/finance_reserve_test.exs had broken the same way that morning
+# (281bf2e7). scripts/test_calendar_lint.exs refuses the shape statically (~1s, no DB, no
+# mix): a pinned review anchor inside a test that derives no date from the clock, or a single
+# test mixing a literal with the clock. It is deliberately narrow — a pinned `as_of:` report
+# window, a pure-function pin and historical dates stay legal — because a lint that flags a
+# dozen legitimate fixtures would grow a suppression list and become decorative.
+# scripts/test_calendar_lint_test.sh embeds the flagged pre-fix test block VERBATIM (2baeff51^,
+# byte-cross-checked against git when the checkout has the history) and requires the lint to
+# fail on it, so this step cannot pass vacuously — including on the shallow checkout CI actually
+# makes. The tree itself is scanned once, above; the regression does not re-sweep it. A
+# PREFLIGHT, not a tier: it is cheap, applies nothing, and a pinned-anchor regression must not
+# be skippable by a SAMEN_CI_TIERS subset.
+echo "==> Preflight: test-calendar anchors (a pinned date must not drift against today)"
+if ! (cd "$REPO_ROOT" && git ls-files '*_test.exs' | elixir scripts/test_calendar_lint.exs); then
+  echo ""
+  echo "==> ROOT CI: FAILED — a test pins a review/assessment date that the code under test"
+  echo "    compares against Date.utc_today/0. Derive the anchor from the day the fixtures run"
+  echo "    (e.g. \`defp aged_on, do: Date.add(Date.utc_today(), 600)\`) instead; the lint lists"
+  echo "    every offending file:line above."
+  exit 1
+fi
+if ! bash "$REPO_ROOT/scripts/test_calendar_lint_test.sh"; then
+  echo ""
+  echo "==> ROOT CI: FAILED — the test-calendar lint no longer flags the fixture it was built"
+  echo "    for (scripts/test_calendar_lint_test.sh). Repair the lint before trusting a green gate."
+  exit 1
+fi
+
 # --- SABOTAGE PREFLIGHTS (fail closed, seconds–minutes) --------------------------------
 # Four read-only guards run before the gate is spent. Each answers a question knowable in
 # seconds that was, historically, only discovered ~an hour into the sabotage replay (or the
