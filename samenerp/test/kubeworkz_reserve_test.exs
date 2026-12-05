@@ -138,12 +138,17 @@ defmodule Samenerp.KubeworkzReserveTest do
     _ = stock!(org.id, soc, warehouse, 1_000, 100)
     _ = stock!(org.id, gpu, warehouse, 1_000, 150)
 
-    # A 2028 review date: today's receipts are older than the 18-month cut.
+    # A review date well past the 18-month cut, DERIVED from the day the fixtures run:
+    # `stock!` records its movement on `Date.utc_today/0`, so a hard-coded review date
+    # expires the moment its 18-month cut overtakes today's receipt. The same fixture in
+    # samen_core (`finance_reserve_test.exs` "time anchors") did exactly this; here the
+    # fixed `~D[2028-06-01]` reached its cut on 2026-12-01 and this test started finding
+    # nothing aged.
     assert {:ok, draft} =
              Erp.ReserveWriteDown
              |> Ash.Changeset.for_create(
                :draft,
-               %{org_id: org.id, policy_id: policy.id, assessed_on: ~D[2028-06-01]},
+               %{org_id: org.id, policy_id: policy.id, assessed_on: aged_on()},
                scope: member
              )
              |> Ash.create()
@@ -185,13 +190,17 @@ defmodule Samenerp.KubeworkzReserveTest do
              Erp.ReserveWriteDown
              |> Ash.Changeset.for_create(
                :draft,
-               %{org_id: org.id, policy_id: policy.id, assessed_on: ~D[2028-06-01]},
+               %{org_id: org.id, policy_id: policy.id, assessed_on: aged_on()},
                scope: member
              )
              |> Ash.create()
 
     assert Exception.message(err) =~ "nothing to draft"
   end
+
+  # ~19.7 months past the receipt: comfortably beyond the 18-month cut, so the :age
+  # assessment sees every unit on hand as aged, whatever today is.
+  defp aged_on, do: Date.add(Date.utc_today(), 600)
 
   defp entries(org) do
     Erp.JournalEntry
