@@ -697,8 +697,10 @@ gate_samenerp() {
 # (2031-03-15 — the same verdict on every runner, every day), requires them to PASS (the
 # derived anchors move with the stamped receipts), proves a row really is stamped at the
 # shifted date (so the green is not a silently-ignored shift), and requires the pre-fix
-# pinned anchor to FAIL. Sequential and before the concurrent app tier, so it owns the two
-# test databases while it runs.
+# pinned anchor to FAIL. Those two controls are CHECKED-IN fixtures under samenerp/test/
+# support/ (clock_seam_witness.exs, clock_seam_pinned_anchor.exs) — not copies made at run
+# time, so editing the live suite cannot quietly degrade them. Sequential and before the
+# concurrent app tier, so it owns the two test databases while it runs.
 if ! skip_tier samenerp "the shifted-today clock-seam run (date-sensitive reserve suites at a today that is not today)"; then
 echo ""
 echo "==> Running the clock seam: reserve suites at a SHIFTED today (a pinned anchor must fail)"
