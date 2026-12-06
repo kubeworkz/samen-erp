@@ -685,6 +685,33 @@ gate_samenerp() {
   MIX_ENV=test bash ci.sh
 }
 
+# --- TEST-ENV CLOCK SEAM (date-sensitive suites at a today that is not today) -----------
+# The calendar lint above only sees an anchor that is WRITTEN DOWN in the test. The clock
+# that actually broke this gate lived in lib: the stock ledger's `inserted_at` — the FIFO
+# layer date the obsolete-stock cut is compared against — was stamped with the wall clock,
+# so a pinned `assessed_on: ~D[2028-06-01]` looked calendar-independent right up to the
+# morning the 18-month cut walked past a real "today" receipt (2026-12-02, samenerp red at
+# 220/221 on a commit that changed no code). `Samen.Clock` is that seam: every row's
+# timestamp comes from `Samen.Transformers.CoreAttributes.now/0`, which reads it.
+# scripts/clock_seam_test.sh runs the reserve suites at a FIXED far-future today
+# (2031-03-15 — the same verdict on every runner, every day), requires them to PASS (the
+# derived anchors move with the stamped receipts), proves a row really is stamped at the
+# shifted date (so the green is not a silently-ignored shift), and requires the pre-fix
+# pinned anchor to FAIL. Sequential and before the concurrent app tier, so it owns the two
+# test databases while it runs.
+if ! skip_tier samenerp "the shifted-today clock-seam run (date-sensitive reserve suites at a today that is not today)"; then
+echo ""
+echo "==> Running the clock seam: reserve suites at a SHIFTED today (a pinned anchor must fail)"
+if ! bash "$REPO_ROOT/scripts/clock_seam_test.sh"; then
+  echo ""
+  echo "==> ROOT CI: FAILED — the shifted-today clock-seam run failed (see above): a reserve suite"
+  echo "    is no longer calendar-independent, a stamped row no longer reads Samen.Clock, or a"
+  echo "    fixture pins an anchor that only holds at the real date."
+  exit 1
+fi
+echo "==> clock seam: PASSED"
+fi
+
 # Run the DB-heavy framework gate ALONE before the concurrent vertical tier. The function's
 # `cd` and `HEX_HOME` export stay in this subshell, so they cannot leak into the other gates.
 gate_failed=0

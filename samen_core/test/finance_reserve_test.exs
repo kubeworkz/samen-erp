@@ -82,6 +82,14 @@ defmodule Samen.FinanceReserveTest do
     receipt = booked_on()
     _stock = stock!(org, item, warehouse, 100, 100)
 
+    # The ledger's `inserted_at` IS the FIFO layer date, and it is stamped through
+    # `Samen.Clock` (Samen.Clock.Stamp). Asserted directly so a shifted suite
+    # (scripts/clock_seam_test.sh) is proven to have moved the RECEIPT too: if only
+    # the anchor shifted, `fresh` below would not be empty and this fails first.
+    assert Enum.uniq(Enum.map(ledger(org), &DateTime.to_date(&1.inserted_at))) == [
+             Samen.Clock.today()
+           ]
+
     policy = policy!(admin, org, %{name: "18-month FG", basis: :age, age_months: 18, pct: 100})
 
     levels_before = levels(org)
@@ -527,7 +535,7 @@ defmodule Samen.FinanceReserveTest do
   # receipt and a "nothing is aged yet" fixture starts finding candidates (observed 2026-12-02,
   # when the fixed `~D[2028-06-01]` cut reached 2026-12-01 and the receipt of the day was
   # 2026-12-03). Every date below is derived from the day the fixtures themselves run.
-  defp booked_on, do: Date.utc_today()
+  defp booked_on, do: Samen.Clock.today()
 
   # ~19.7 months past the receipt: comfortably beyond the 18-month cut, so an :age assessment
   # sees every unit on hand as aged, whatever today is.
@@ -740,6 +748,8 @@ defmodule Samen.FinanceReserveTest do
     StockLedger
     |> Ash.Query.filter(org_id == ^org)
     |> Ash.Query.sort(id: :asc)
+    # `inserted_at` is the FIFO layer date — loaded so the seam assertion can read it.
+    |> Ash.Query.load([:inserted_at])
     |> Ash.read!(authorize?: false)
   end
 end

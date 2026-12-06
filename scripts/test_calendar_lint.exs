@@ -179,6 +179,12 @@ defmodule CalendarLint do
   defp clock_expr?(ast, helpers \\ MapSet.new()) do
     {_, found} =
       Macro.prewalk(ast, false, fn
+        # `Samen.Clock.today()` / `.now()` — the seam the shifted-date suite reads
+        # (scripts/clock_seam_test.sh). It is clock-derived just like Date.utc_today/0.
+        {{:., _, [{:__aliases__, _, [:Samen, :Clock]}, fun]}, _, args} = node, _acc
+        when fun in [:today, :now] and is_list(args) ->
+          {node, true}
+
         # `Date.utc_today()` / `DateTime.utc_now()` — a REMOTE call, i.e. a dot node whose
         # function name is not the call's own head, so match on the dot form explicitly.
         {{:., _, [_, fun]}, _, args} = node, _acc when fun in @clock_calls and is_list(args) ->

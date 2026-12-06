@@ -75,7 +75,7 @@ defmodule Samen.Scopes.Finance.ReserveDrafting do
 
   defp assess(changeset, org_id, policy, modules, line_mod) do
     assessed_on =
-      Ash.Changeset.get_attribute(changeset, :assessed_on) || Date.utc_today()
+      Ash.Changeset.get_attribute(changeset, :assessed_on) || Samen.Clock.today()
 
     {:ok,
      Samen.Scopes.Finance.ReserveAssessment.assess(org_id, policy,

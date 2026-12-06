@@ -138,6 +138,12 @@ defmodule Samenerp.KubeworkzReserveTest do
     _ = stock!(org.id, soc, warehouse, 1_000, 100)
     _ = stock!(org.id, gpu, warehouse, 1_000, 150)
 
+    # The receipts' ledger `inserted_at` is the FIFO layer date the 18-month cut is
+    # compared against, and it is stamped through `Samen.Clock` (Samen.Clock.Stamp).
+    # Asserted directly so a shifted suite (scripts/clock_seam_test.sh) is proven to
+    # have moved the receipts too, not just the anchor derived from them.
+    assert Enum.uniq(receipt_dates(org.id)) == [Samen.Clock.today()]
+
     # A review date well past the 18-month cut, DERIVED from the day the fixtures run:
     # `stock!` records its movement on `Date.utc_today/0`, so a hard-coded review date
     # expires the moment its 18-month cut overtakes today's receipt. The same fixture in
@@ -198,9 +204,23 @@ defmodule Samenerp.KubeworkzReserveTest do
     assert Exception.message(err) =~ "nothing to draft"
   end
 
+  # The day the fixtures run, through the clock seam: the receipts above are stamped
+  # with it, so receipt and anchor move together — including when a suite runs at a
+  # shifted today (scripts/clock_seam_test.sh).
+  defp booked_on, do: Samen.Clock.today()
+
   # ~19.7 months past the receipt: comfortably beyond the 18-month cut, so the :age
   # assessment sees every unit on hand as aged, whatever today is.
-  defp aged_on, do: Date.add(Date.utc_today(), 600)
+  defp aged_on, do: Date.add(booked_on(), 600)
+
+  defp receipt_dates(org) do
+    Erp.StockLedger
+    |> Ash.Query.filter(org_id == ^org)
+    # `inserted_at` is the FIFO layer date — loaded so the seam assertion can read it.
+    |> Ash.Query.load([:inserted_at])
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(&DateTime.to_date(&1.inserted_at))
+  end
 
   defp entries(org) do
     Erp.JournalEntry

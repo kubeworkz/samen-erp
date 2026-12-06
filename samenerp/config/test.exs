@@ -35,3 +35,12 @@ config :samen_core, :eft_environment, :test
 
 # In test: manual Oban (job rows visible but not auto-executed) + no plugins.
 config :samen_core, Oban, testing: :manual, plugins: false
+
+# TEST-ONLY clock seam (`Samen.Clock`): a suite can run at a SHIFTED today, so a
+# fixture that pins an assessment anchor fails on the commit that writes it instead
+# of on the calendar (this host's kubeworkz_reserve_test went red that way on
+# 2026-12-02). scripts/clock_seam_test.sh drives the shift; production config never
+# sets this key, so the seam IS Date.utc_today/0 there.
+if test_today = System.get_env("SAMEN_TEST_TODAY") do
+  config :samen_core, today_override: Date.from_iso8601!(test_today)
+end

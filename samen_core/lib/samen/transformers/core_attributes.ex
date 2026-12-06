@@ -142,9 +142,19 @@ defmodule Samen.Transformers.CoreAttributes do
     }
   end
 
-  # Second-precision "now" matching the :utc_datetime storage column.
+  # Second-precision "now" matching the :utc_datetime storage column. Read through
+  # `Samen.Clock` — the ONE seam every stamped row goes through, so a suite can run
+  # at a shifted today (`config :samen_core, :today_override`, driven by
+  # scripts/clock_seam_test.sh). Unset everywhere but a deliberately shifted test
+  # run, where `Samen.Clock.now/0` IS `DateTime.utc_now/0`.
+  #
+  # This is the clock that broke `kubeworkz_reserve_test` on 2026-12-02: the ledger's
+  # `inserted_at` is the FIFO layer date the obsolescence cut is compared against, so
+  # a fixture that pinned its assessment anchor drifted out of reach as the calendar
+  # moved. Stamping it here means a shifted suite moves EVERY receipt with it, and a
+  # pinned anchor fails on the commit that writes it.
   @doc false
-  def now, do: DateTime.truncate(DateTime.utc_now(), :second)
+  def now, do: DateTime.truncate(Samen.Clock.now(), :second)
 
   defp inserted_at_attribute do
     %Ash.Resource.Attribute{

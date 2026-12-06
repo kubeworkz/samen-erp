@@ -43,6 +43,15 @@ if System.get_env("SAMEN_EMPTY_ASH_DOMAINS") == "1" do
   config :samen_core, ash_domains: []
 end
 
+# TEST-ONLY clock seam (`Samen.Clock`): a suite can run at a SHIFTED today instead
+# of the wall clock, so a fixture that pins an assessment anchor fails on the commit
+# that writes it rather than when the calendar catches up (that is how
+# kubeworkz_reserve_test went red on 2026-12-02). scripts/clock_seam_test.sh drives
+# it; production config never sets this key, so the seam IS Date.utc_today/0 there.
+if test_today = System.get_env("SAMEN_TEST_TODAY") do
+  config :samen_core, today_override: Date.from_iso8601!(test_today)
+end
+
 # test_helper.exs owns the Repo lifecycle (storage_up + migrate before connect).
 config :samen_core, start_repo?: false
 

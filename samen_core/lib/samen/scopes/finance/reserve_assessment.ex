@@ -50,7 +50,8 @@ defmodule Samen.Scopes.Finance.ReserveAssessment do
   Assess `policy` for `org_id`.
 
   Opts (required): `:items`, `:levels`, `:ledger`, `:write_downs`, `:lines`.
-  Opts (optional): `:as_of` (defaults to `Date.utc_today/0`).
+  Opts (optional): `:as_of` (defaults to `Samen.Clock.today/0` — the wall
+  clock, unless a suite is running at a shifted today).
 
   Returns `%{policy:, as_of:, cutoff:, candidates:, total_cents:,
   bookable?:, missing_accounts:, prior_cents:}`. A candidate is
@@ -64,7 +65,7 @@ defmodule Samen.Scopes.Finance.ReserveAssessment do
     write_downs_mod = Keyword.fetch!(opts, :write_downs)
     lines_mod = Keyword.fetch!(opts, :lines)
 
-    as_of = Keyword.get(opts, :as_of) || Date.utc_today()
+    as_of = Keyword.get(opts, :as_of) || Samen.Clock.today()
     cutoff = cutoff_for(policy, as_of)
 
     items = read_items(items_mod, org_id)
