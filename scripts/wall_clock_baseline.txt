@@ -13,15 +13,12 @@ samen_core/lib/samen/archival/audit.ex	W4	now/0	1
 samen_core/lib/samen/audit/impersonation_emit.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/audit_chain.ex	W1	`sealed_at:`	1
 samen_core/lib/samen/automation/reminder_fire.ex	W3	:sent_at	1
-samen_core/lib/samen/backup/verification.ex	W1	`verified_at:`	1
 samen_core/lib/samen/billing/fake_provider.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/billing/subscription_movement.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/break_glass/reconciliation.ex	W1	`anchored_at:`	1
 samen_core/lib/samen/delivery/email_event.ex	W4	now/0	1
 samen_core/lib/samen/delivery/fake_provider.ex	W1	`occurred_at:`	1
-samen_core/lib/samen/delivery/local_sink.ex	W1	`captured_at:`	1
 samen_core/lib/samen/delivery/suppression.ex	W4	now/0	1
-samen_core/lib/samen/dsar.ex	W1	`exported_at:`	1
 samen_core/lib/samen/erasure.ex	W1	`checked_at:`	1
 samen_core/lib/samen/fleet/registry.ex	W1	`activated_at:`	2
 samen_core/lib/samen/fleet/registry.ex	W1	`published_at:`	1
@@ -35,7 +32,6 @@ samen_core/lib/samen/identity/login_failure.ex	W4	now/0	1
 samen_core/lib/samen/identity/oidc_link.ex	W3	:linked_at	1
 samen_core/lib/samen/impersonation/sessions.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/ingest/event.ex	W4	now/0	1
-samen_core/lib/samen/kms/in_memory.ex	W1	`created_at:`	1
 samen_core/lib/samen/mailbox/sync.ex	W4	now/0	1
 samen_core/lib/samen/marketing/consent_change.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/notifications/email_dispatch_worker.ex	W1	`sent_at:`	1
@@ -92,7 +88,6 @@ samen_core/lib/samen/scopes/marketing/send_worker.ex	W1	`sent_at:`	1
 samen_core/lib/samen/scopes/outreach/blueprint.ex	W3	:queued_at	2
 samen_core/lib/samen/scopes/support/csat_survey.ex	W1	`responded_at:`	1
 samen_core/lib/samen/scopes/support/csat_survey_dispatch.ex	W3	:resolved_at	1
-samen_core/lib/samen/scopes/work/timesheet_transition.ex	W4	now/0	1
 samen_core/lib/samen/sequences.ex	W4	now/0	1
 samen_core/lib/samen/sequences/send_worker.ex	W4	now/0	1
 samen_core/lib/samen/webhook/event.ex	W4	now/0	1

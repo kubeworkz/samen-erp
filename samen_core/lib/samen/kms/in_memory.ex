@@ -41,7 +41,7 @@ defmodule Samen.Kms.InMemory do
       row = %{
         wrapped_dek: wrapped,
         state: :active,
-        created_at: DateTime.utc_now(),
+        created_at: Samen.Clock.now(),
         destroyed_at: nil,
         attestation_id: nil,
         km_version: "dev-mem-v1"

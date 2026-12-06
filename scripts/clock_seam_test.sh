@@ -22,6 +22,11 @@
 #      clock. This is the non-vacuity proof for 1/2 — those suites would also pass
 #      if the shift had been silently ignored, this one would not. It proves the
 #      stamping site (`Samen.Transformers.CoreAttributes.now/0`) reads the seam;
+#   3b. STAMP WITNESS (`samen_core/test/support/clock_seam_stamp_witness.exs`) PASSES:
+#      every `samen_core` wall-clock site burned down so far stamps the shift on its
+#      REAL stored column (backup `verified_at`, DSAR `exported_at`, KMS `created_at`,
+#      local-sink `captured_at`, timesheet `submitted_at`/`approved_at`). The lint can
+#      only prove the wall-clock read is gone; this proves the seam's value lands;
 #   4. NEGATIVE CONTROL (`samenerp/test/support/clock_seam_pinned_anchor.exs`) FAILS,
 #      on the anchor's own message ("nothing to draft") rather than a compile or
 #      config error — so the green in 1/2 is not vacuous either.
@@ -45,6 +50,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SHIFTED="${SAMEN_CLOCK_SEAM_DATE:-2031-03-15}"
 WITNESS_FILE="test/support/clock_seam_witness.exs"
 PINNED_FILE="test/support/clock_seam_pinned_anchor.exs"
+STAMP_WITNESS_FILE="test/support/clock_seam_stamp_witness.exs"
 
 pass_count=0
 fail_count=0
@@ -76,6 +82,12 @@ for f in "$WITNESS_FILE" "$PINNED_FILE"; do
   fi
 done
 
+if [[ -f "$REPO_ROOT/samen_core/$STAMP_WITNESS_FILE" ]]; then
+  ok "checked-in fixture present: samen_core/$STAMP_WITNESS_FILE"
+else
+  bad "checked-in fixture MISSING: samen_core/$STAMP_WITNESS_FILE — restore it; the burned-down stamps are unproven without it"
+fi
+
 note "samen_core finance reserve suite at a shifted today ($SHIFTED)"
 out="$(run_shifted samen_core test/finance_reserve_test.exs 2>&1)"
 code=$?
@@ -84,6 +96,17 @@ if [[ "$code" == 0 ]] && printf '%s' "$out" | grep -qE "Result: [0-9]+ passed"; 
 else
   bad "samen_core finance_reserve_test failed at $SHIFTED (exit $code)"
   printf '%s\n' "$out" | tail -25 | sed 's/^/    /'
+fi
+
+note "samen_core stamp witness: each burned-down site carries the shifted instant"
+out="$(run_shifted samen_core "$STAMP_WITNESS_FILE" 2>&1)"
+code=$?
+witness_passed=$(printf '%s' "$out" | grep -oE "Result: [0-9]+ passed" | tail -1)
+if [[ "$code" == 0 ]] && [[ "$witness_passed" == "Result: 6 passed" ]]; then
+  ok "samen_core stamp witness passes at $SHIFTED ($witness_passed — the seam reaches all five sites)"
+else
+  bad "samen_core stamp witness failed at $SHIFTED (exit $code, ${witness_passed:-no Result line}) — a burned-down stamp is not reading Samen.Clock, or the override was ignored"
+  printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
 fi
 
 note "samenerp reserve suite at a shifted today ($SHIFTED)"

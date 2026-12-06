@@ -77,7 +77,7 @@ defmodule Samen.Backup.Verification do
 
           case compare(expected, actual) do
             :ok ->
-              report = %{tables: map_size(expected), verified_at: DateTime.utc_now()}
+              report = %{tables: map_size(expected), verified_at: Samen.Clock.now()}
               emit_ok(report)
               {:ok, report}
 

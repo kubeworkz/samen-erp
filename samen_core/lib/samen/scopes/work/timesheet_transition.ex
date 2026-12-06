@@ -63,5 +63,5 @@ defmodule Samen.Scopes.Work.TimesheetTransition do
 
   defp error(changeset, message), do: Ash.Changeset.add_error(changeset, message: message)
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

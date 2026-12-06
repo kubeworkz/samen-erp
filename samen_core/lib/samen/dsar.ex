@@ -117,7 +117,7 @@ defmodule Samen.Dsar do
       bundle = %{
         subject_id: subject_id,
         plane: plane,
-        exported_at: DateTime.utc_now(),
+        exported_at: Samen.Clock.now(),
         personal_data: personal_data,
         audit_trail: audit_trail
       }

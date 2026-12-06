@@ -49,7 +49,7 @@ defmodule Samen.Delivery.LocalSink do
        sink: true,
        adapter: __MODULE__,
        send_id: message.send_id,
-       captured_at: DateTime.utc_now()
+       captured_at: Samen.Clock.now()
      }}
   end
 end
