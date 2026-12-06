@@ -59,6 +59,10 @@ run_shifted() {
   local file="$2"
   (
     cd "$REPO_ROOT/$app" || exit 1
+    # Same bootstrap as every tier in ci.sh: CI has this app's deps unfetched when the
+    # seam step runs (the app tier fetches them afterwards), and `mix test` then aborts
+    # with "dependency is not available" — which would read as a seam failure.
+    mix deps.get --quiet
     SAMEN_TEST_TODAY="$SHIFTED" MIX_ENV=test mix test "$file"
   )
 }
@@ -110,7 +114,7 @@ code=$?
 if [[ "$code" != 0 ]] && printf '%s' "$out" | grep -q "nothing to draft"; then
   ok "the pre-fix pinned anchor fails on its own commit-shape, not on the calendar (exit $code, 'nothing to draft')"
 else
-  bad "a pinned anchor did NOT fail deterministically (exit $code) — the shift proves nothing"
+  bad "a pinned anchor did NOT fail deterministically (exit $code) — either the shift proves nothing, or the run never reached the assertion (missing deps, bad config); output above"
   printf '%s\n' "$out" | tail -25 | sed 's/^/    /'
 fi
 
