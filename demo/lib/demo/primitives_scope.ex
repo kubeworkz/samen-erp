@@ -189,7 +189,7 @@ defmodule Demo.PrimitivesScope.Smoke do
       event_type: "invoice.created",
       status: :sent,
       rendered_body: "Dear Alice, your invoice #1234 is ready.",
-      sent_at: DateTime.utc_now(),
+      sent_at: Samen.Clock.now(),
       org_id: org_id
     })
     |> Ash.create(authorize?: false)

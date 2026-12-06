@@ -341,7 +341,7 @@ defmodule Samen.Web.Settings.HuggingFaceLive do
                   encryption_iv: iv,
                   key_prefix: key_prefix,
                   status: :active,
-                  validated_at: DateTime.utc_now()
+                  validated_at: Samen.Clock.now()
                 }
 
                 case ApiKey

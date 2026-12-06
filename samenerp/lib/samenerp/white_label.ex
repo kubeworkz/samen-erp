@@ -183,7 +183,7 @@ defmodule Samenerp.WhiteLabel do
     {:ok,
      %{
        verified: true,
-       verified_at: DateTime.utc_now(),
+       verified_at: Samen.Clock.now(),
        ssl_status: "active"
      }}
   end

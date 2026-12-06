@@ -270,7 +270,7 @@ defmodule Samenerp.SSO do
        last_name: user_attrs.last_name,
        roles: user_attrs.roles || ["user"],
        sso_provider: "saml",
-       inserted_at: DateTime.utc_now()
+       inserted_at: Samen.Clock.now()
      }}
   end
 

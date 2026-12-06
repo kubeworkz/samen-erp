@@ -676,7 +676,7 @@ defmodule Samenerp.Seeds do
       |> Ash.Changeset.force_change_attribute(:email_bidx, bidx)
       |> Ash.Changeset.force_change_attribute(:password_hash, hash)
       |> Ash.Changeset.force_change_attribute(:hash_scheme, scheme)
-      |> Ash.Changeset.force_change_attribute(:verified_at, DateTime.utc_now())
+      |> Ash.Changeset.force_change_attribute(:verified_at, Samen.Clock.now())
       |> Ash.create!()
 
     user = create_admin_user_row(org, credential, email, first_name, last_name)

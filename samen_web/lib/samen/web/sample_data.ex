@@ -139,7 +139,7 @@ defmodule Samen.Web.SampleData do
         event_type: "system",
         actor_id: scope.actor.id,
         detail: "event=sample_data_loaded #{detail}",
-        occurred_at: DateTime.utc_now()
+        occurred_at: Samen.Clock.now()
       })
 
     :ok

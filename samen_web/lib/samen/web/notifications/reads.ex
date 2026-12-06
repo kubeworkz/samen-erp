@@ -111,7 +111,7 @@ defmodule Samen.Web.Notifications.Reads do
 
       record ->
         record
-        |> Ash.Changeset.for_update(:update, %{read_at: DateTime.utc_now(), status: :read},
+        |> Ash.Changeset.for_update(:update, %{read_at: Samen.Clock.now(), status: :read},
           scope: scope
         )
         |> Ash.update(scope: scope)
@@ -130,7 +130,7 @@ defmodule Samen.Web.Notifications.Reads do
   oldest #{@sweep_limit} and the badge re-counts honestly). `:ok`.
   """
   def mark_all_read(mount, scope) do
-    now = DateTime.utc_now()
+    now = Samen.Clock.now()
 
     Mount.resource(mount, Notification)
     |> Ash.Query.filter(is_nil(read_at))

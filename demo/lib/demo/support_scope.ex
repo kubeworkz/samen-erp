@@ -305,7 +305,7 @@ defmodule Demo.SupportScope.Smoke do
         score: 5,
         comments: "Great support experience!",
         channel: :email,
-        responded_at: DateTime.utc_now(),
+        responded_at: Samen.Clock.now(),
         org_id: org_id,
         ticket_id: ticket_id
       }

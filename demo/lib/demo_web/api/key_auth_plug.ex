@@ -114,7 +114,7 @@ defmodule DemoWeb.Api.KeyAuthPlug do
   defp touch_last_used(key_row) do
     key_row
     |> Ash.Changeset.for_update(:mark_used, %{
-      last_used_at: DateTime.utc_now() |> DateTime.truncate(:second)
+      last_used_at: Samen.Clock.now() |> DateTime.truncate(:second)
     })
     |> Ash.update(authorize?: false)
 
