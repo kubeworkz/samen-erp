@@ -116,6 +116,48 @@ if ! bash "$REPO_ROOT/scripts/test_calendar_lint_test.sh"; then
   exit 1
 fi
 
+# --- WALL-CLOCK DOORWAY PREFLIGHT (fail closed, seconds) ---------------------------------
+# The calendar preflight above reads TESTS. The clock that broke this gate lived in LIB: the
+# stock ledger's `inserted_at` — the FIFO layer date the obsolescence cut compares against —
+# was stamped with `Date.utc_today/0` inside the code under test. `Samen.Clock` is the seam
+# the shifted-today run (`scripts/clock_seam_test.sh`, below) moves, and
+# `Samen.Transformers.CoreAttributes.now/0` is the one stamping site wired to it. What that
+# leaves open is a SECOND stamping site in lib: it would sit outside the seam, and the seam
+# run would still print six PASSes because it only shifts `Samen.Clock`.
+# scripts/wall_clock_lint.exs refuses the doorway statically (~2s, no DB, no mix), in four
+# narrow shapes — a stamping/date attribute assigned the wall clock directly (`W1`), a
+# `default:` that reads it (`W2`), a `force_change_attribute` stamped by it (`W3`), and a
+# clock-ish helper that just returns it (`W4`). It deliberately does NOT flag the wall clock
+# where it is legitimate (token expiry, rate-limit windows, partition months, telemetry):
+# ~370 such reads exist in lib and none is a date the data carries.
+# 110 sites already ship and are grandfathered by scripts/wall_clock_baseline.txt — a RATCHET,
+# not a mute button: a new site fails, a second one in an already-listed file fails (count),
+# and a FIXED site fails until its count is lowered. Burning that list down is a behavioural
+# change to six apps' audit/posting paths, tracked separately from this guard.
+# scripts/wall_clock_lint_test.sh is the sabotage twin: each shape is planted and must be
+# flagged, the legitimate reads must stay clean, the ratchet must bite in both directions,
+# the seam module must stay exempt, and the checked-in baseline must match the tree — so a
+# green here cannot be vacuous.
+echo "==> Preflight: wall-clock doorway (lib must stamp dates through Samen.Clock)"
+if ! (cd "$REPO_ROOT" && git ls-files 'samen*/lib/**/*.ex' 'demo/lib/**/*.ex' \
+        'driftwood/lib/**/*.ex' 'pawchart/lib/**/*.ex' | elixir scripts/wall_clock_lint.exs); then
+  echo ""
+  echo "==> ROOT CI: FAILED — lib code stamps or dates a row straight from the wall clock"
+  echo "    instead of through Samen.Clock, so a shifted-today suite cannot move it and the"
+  echo "    calendar decides the outcome again. Route it through Samen.Clock.now/0 / today/0,"
+  echo "    or let Samen.Transformers.CoreAttributes.now/0 default it; the lint lists every"
+  echo "    offending file:line above; only a DIRECT read in a stored-date position counts."
+  echo "    The only escape is the checked-in baseline (scripts/wall_clock_baseline.txt,"
+  echo "    regenerated with --write-baseline), and the ratchet keeps that list shrinking."
+  exit 1
+fi
+if ! bash "$REPO_ROOT/scripts/wall_clock_lint_test.sh"; then
+  echo ""
+  echo "==> ROOT CI: FAILED — the wall-clock lint no longer flags the shapes it was built for"
+  echo "    (scripts/wall_clock_lint_test.sh). Repair the lint before trusting a green gate."
+  exit 1
+fi
+
 # --- SABOTAGE PREFLIGHTS (fail closed, seconds–minutes) --------------------------------
 # Four read-only guards run before the gate is spent. Each answers a question knowable in
 # seconds that was, historically, only discovered ~an hour into the sabotage replay (or the
