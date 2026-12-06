@@ -14,76 +14,9 @@ defmodule Samenerp.KubeworkzReserveTest do
 
   require Ash.Query
 
+  alias Samenerp.ClockSeamFixtures
   alias Samenerp.Erp
   alias Samenerp.Kubeworkz.Books
-  alias Samenerp.Operator, as: Op
-
-  defp create_org!(name) do
-    Op.Org
-    |> Ash.Changeset.for_create(:create, %{name: name}, authorize?: false)
-    |> Ash.create!(authorize?: false)
-  end
-
-  defp member_scope(org) do
-    %Samen.Scope{
-      actor: %{id: "u:#{org}", org_id: org, role: :member, kind: :tenant, plane: :tenant}
-    }
-  end
-
-  defp admin_scope(org) do
-    %Samen.Scope{
-      actor: %{id: "a:#{org}", org_id: org, role: :admin, kind: :tenant, plane: :tenant}
-    }
-  end
-
-  defp account!(org, code) do
-    Erp.Account
-    |> Ash.Query.filter(org_id == ^org and code == ^code)
-    |> Ash.read_one!(authorize?: false)
-  end
-
-  defp item!(admin, org, sku, name, inventory_account) do
-    Erp.Item
-    |> Ash.Changeset.for_create(
-      :create,
-      %{
-        org_id: org,
-        sku: sku,
-        name: name,
-        kind: :stocked,
-        default_inventory_account_id: inventory_account.id
-      },
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp warehouse!(admin, org) do
-    Erp.Warehouse
-    |> Ash.Changeset.for_create(
-      :create,
-      %{org_id: org, code: "WH-KUB", name: "Kubeworkz Finished Goods"},
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp stock!(org, item, warehouse, qty, unit_cost_cents) do
-    Erp.StockLedger
-    |> Ash.Changeset.for_create(
-      :record,
-      %{
-        org_id: org,
-        kind: :receipt,
-        qty: qty,
-        unit_cost_cents: unit_cost_cents,
-        item_id: item.id,
-        warehouse_id: warehouse.id
-      },
-      authorize?: false
-    )
-    |> Ash.create!(authorize?: false)
-  end
 
   defp gate(record, scope) do
     case record
@@ -104,9 +37,9 @@ defmodule Samenerp.KubeworkzReserveTest do
   end
 
   test "the seeded 18-month rule reproduces JE-062 through the Gate" do
-    org = create_org!("Kubeworkz Obsolescence")
-    admin = admin_scope(org.id)
-    member = member_scope(org.id)
+    org = ClockSeamFixtures.org!("Kubeworkz Obsolescence")
+    admin = ClockSeamFixtures.admin_scope(org)
+    member = ClockSeamFixtures.member_scope(org)
 
     summary = Books.seed!(org.id)
 
@@ -125,24 +58,24 @@ defmodule Samenerp.KubeworkzReserveTest do
       |> Ash.Query.filter(org_id == ^org.id and name == ^spec.name)
       |> Ash.read_one!(authorize?: false)
 
-    soc_account = account!(org.id, "1400")
-    gpu_account = account!(org.id, "1410")
-    write_down = account!(org.id, "8000")
+    soc_account = ClockSeamFixtures.account!(org.id, "1400")
+    gpu_account = ClockSeamFixtures.account!(org.id, "1410")
+    write_down = ClockSeamFixtures.account!(org.id, "8000")
 
-    warehouse = warehouse!(admin, org.id)
+    warehouse = ClockSeamFixtures.warehouse!(admin, org.id, "WH-KUB", "Kubeworkz Finished Goods")
 
     # JE-062's two lines: 1 000 units of SoC at 1.00 and 1 000 of GPU at 1.50.
-    soc = item!(admin, org.id, "SOC-JE062", "RISC-V64 SoC", soc_account)
-    gpu = item!(admin, org.id, "GPU-JE062", "GPU", gpu_account)
+    soc = ClockSeamFixtures.item!(admin, org.id, "SOC-JE062", "RISC-V64 SoC", soc_account)
+    gpu = ClockSeamFixtures.item!(admin, org.id, "GPU-JE062", "GPU", gpu_account)
 
-    _ = stock!(org.id, soc, warehouse, 1_000, 100)
-    _ = stock!(org.id, gpu, warehouse, 1_000, 150)
+    _ = ClockSeamFixtures.stock!(org.id, soc, warehouse, 1_000, 100)
+    _ = ClockSeamFixtures.stock!(org.id, gpu, warehouse, 1_000, 150)
 
     # The receipts' ledger `inserted_at` is the FIFO layer date the 18-month cut is
     # compared against, and it is stamped through `Samen.Clock` (Samen.Clock.Stamp).
     # Asserted directly so a shifted suite (scripts/clock_seam_test.sh) is proven to
     # have moved the receipts too, not just the anchor derived from them.
-    assert Enum.uniq(receipt_dates(org.id)) == [Samen.Clock.today()]
+    assert Enum.uniq(ClockSeamFixtures.receipt_dates(org.id)) == [Samen.Clock.today()]
 
     # A review date well past the 18-month cut, DERIVED from the day the fixtures run:
     # `stock!` records its movement on `Date.utc_today/0`, so a hard-coded review date
@@ -212,15 +145,6 @@ defmodule Samenerp.KubeworkzReserveTest do
   # ~19.7 months past the receipt: comfortably beyond the 18-month cut, so the :age
   # assessment sees every unit on hand as aged, whatever today is.
   defp aged_on, do: Date.add(booked_on(), 600)
-
-  defp receipt_dates(org) do
-    Erp.StockLedger
-    |> Ash.Query.filter(org_id == ^org)
-    # `inserted_at` is the FIFO layer date — loaded so the seam assertion can read it.
-    |> Ash.Query.load([:inserted_at])
-    |> Ash.read!(authorize?: false)
-    |> Enum.map(&DateTime.to_date(&1.inserted_at))
-  end
 
   defp entries(org) do
     Erp.JournalEntry

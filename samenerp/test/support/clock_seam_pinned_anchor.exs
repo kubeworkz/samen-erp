@@ -10,7 +10,9 @@ defmodule Samenerp.ClockSeamPinnedAnchorTest do
   commit that writes it, not months later on the calendar.
 
   Nothing here is generated or derived from the live suite — if this fixture stops
-  failing, the seam has stopped moving the receipts, and the gate says so.
+  failing, the seam has stopped moving the receipts, and the gate says so. Its rows come
+  from `Samenerp.ClockSeamFixtures`, shared with the live reserve suite, so the control
+  ages exactly the way that suite does.
 
   DELIBERATELY NOT `*_test.exs`: the app suite never picks it up (it would fail there at
   any today past 2026-12-01, which is the point, not a regression).
@@ -19,9 +21,9 @@ defmodule Samenerp.ClockSeamPinnedAnchorTest do
 
   require Ash.Query
 
+  alias Samenerp.ClockSeamFixtures
   alias Samenerp.Erp
   alias Samenerp.Kubeworkz.Books
-  alias Samenerp.Operator, as: Op
 
   # The pre-fix review date, verbatim: well past the cut of the receipt of its day, and
   # therefore meaningless once the suite runs at a shifted today.
@@ -41,13 +43,10 @@ defmodule Samenerp.ClockSeamPinnedAnchorTest do
           )
       end
 
-    org =
-      Op.Org
-      |> Ash.Changeset.for_create(:create, %{name: "Clock seam pinned anchor"}, authorize?: false)
-      |> Ash.create!(authorize?: false)
+    org = ClockSeamFixtures.org!("Clock seam pinned anchor")
 
-    admin = admin_scope(org)
-    member = member_scope(org)
+    admin = ClockSeamFixtures.admin_scope(org)
+    member = ClockSeamFixtures.member_scope(org)
 
     _summary = Books.seed!(org.id)
     [spec] = Books.reserve_policies()
@@ -57,11 +56,11 @@ defmodule Samenerp.ClockSeamPinnedAnchorTest do
       |> Ash.Query.filter(org_id == ^org.id and name == ^spec.name)
       |> Ash.read_one!(authorize?: false)
 
-    warehouse = warehouse!(admin, org.id)
-    account = account!(org.id, "1400")
-    item = item!(admin, org.id, "PINNED-1", "Pinned Widget", account)
+    warehouse = ClockSeamFixtures.warehouse!(admin, org.id, "WH-PIN", "Pinned Anchor Warehouse")
+    account = ClockSeamFixtures.account!(org.id, "1400")
+    item = ClockSeamFixtures.item!(admin, org.id, "PINNED-1", "Pinned Widget", account)
 
-    _receipt = stock!(org.id, item, warehouse, 10, 100)
+    _receipt = ClockSeamFixtures.stock!(org.id, item, warehouse, 10, 100)
 
     # The pinned anchor: the whole point of the fixture. At the shifted today the cut
     # (2026-12-01) sits behind the receipt, so there is nothing aged to draft and the
@@ -74,68 +73,5 @@ defmodule Samenerp.ClockSeamPinnedAnchorTest do
                scope: member
              )
              |> Ash.create()
-  end
-
-  # ── fixture ────────────────────────────────────────────────────────────────
-
-  defp admin_scope(org) do
-    %Samen.Scope{
-      actor: %{id: "a:#{org.id}", org_id: org.id, role: :admin, kind: :tenant, plane: :tenant}
-    }
-  end
-
-  defp member_scope(org) do
-    %Samen.Scope{
-      actor: %{id: "u:#{org.id}", org_id: org.id, role: :member, kind: :tenant, plane: :tenant}
-    }
-  end
-
-  defp account!(org, code) do
-    Erp.Account
-    |> Ash.Query.filter(org_id == ^org and code == ^code)
-    |> Ash.read_one!(authorize?: false)
-  end
-
-  defp item!(admin, org, sku, name, inventory_account) do
-    Erp.Item
-    |> Ash.Changeset.for_create(
-      :create,
-      %{
-        org_id: org,
-        sku: sku,
-        name: name,
-        kind: :stocked,
-        default_inventory_account_id: inventory_account.id
-      },
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp warehouse!(admin, org) do
-    Erp.Warehouse
-    |> Ash.Changeset.for_create(
-      :create,
-      %{org_id: org, code: "WH-PIN", name: "Pinned Anchor Warehouse"},
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp stock!(org, item, warehouse, qty, unit_cost_cents) do
-    Erp.StockLedger
-    |> Ash.Changeset.for_create(
-      :record,
-      %{
-        org_id: org,
-        kind: :receipt,
-        qty: qty,
-        unit_cost_cents: unit_cost_cents,
-        item_id: item.id,
-        warehouse_id: warehouse.id
-      },
-      authorize?: false
-    )
-    |> Ash.create!(authorize?: false)
   end
 end

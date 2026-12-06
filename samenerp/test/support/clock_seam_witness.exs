@@ -16,14 +16,14 @@ defmodule Samenerp.ClockSeamWitnessTest do
   It reads the shift from the seam instead of hard-coding it (the gate may choose any
   date) and REFUTES that the shift equals the wall clock — run it unshifted and it
   fails loudly instead of proving nothing.
+
+  The rows come from `Samenerp.ClockSeamFixtures`, the same helpers the live reserve
+  suite uses, so this control cannot drift away from the suite it polices.
   """
   use Samenerp.DataCase, async: false
 
-  require Ash.Query
-
-  alias Samenerp.Erp
+  alias Samenerp.ClockSeamFixtures
   alias Samenerp.Kubeworkz.Books
-  alias Samenerp.Operator, as: Op
 
   test "a receipt created under the shift carries the shifted date" do
     shifted =
@@ -41,88 +41,22 @@ defmodule Samenerp.ClockSeamWitnessTest do
     refute shifted == Date.utc_today(),
            "the shift equals the wall clock (#{Date.utc_today()}), so this witness proves nothing"
 
-    org =
-      Op.Org
-      |> Ash.Changeset.for_create(:create, %{name: "Clock seam witness"}, authorize?: false)
-      |> Ash.create!(authorize?: false)
+    org = ClockSeamFixtures.org!("Clock seam witness")
 
     # The chart (1400, ...) comes from the seed; the item needs an inventory account.
     _summary = Books.seed!(org.id)
 
-    admin = admin_scope(org)
-    warehouse = warehouse!(admin, org.id)
-    account = account!(org.id, "1400")
-    item = item!(admin, org.id, "WITNESS-1", "Witness Widget", account)
+    admin = ClockSeamFixtures.admin_scope(org)
+    warehouse = ClockSeamFixtures.warehouse!(admin, org.id, "WH-SEAM", "Clock Seam Warehouse")
+    account = ClockSeamFixtures.account!(org.id, "1400")
+    item = ClockSeamFixtures.item!(admin, org.id, "WITNESS-1", "Witness Widget", account)
 
-    _receipt = stock!(org.id, item, warehouse, 10, 100)
+    _receipt = ClockSeamFixtures.stock!(org.id, item, warehouse, 10, 100)
 
-    dates =
-      Erp.StockLedger
-      |> Ash.Query.filter(org_id == ^org.id)
-      # `inserted_at` is the FIFO layer date the obsolescence cut is compared against.
-      |> Ash.Query.load([:inserted_at])
-      |> Ash.read!(authorize?: false)
-      |> Enum.map(&DateTime.to_date(&1.inserted_at))
+    dates = ClockSeamFixtures.receipt_dates(org.id)
 
     assert dates == [shifted],
            "the receipt is stamped #{inspect(dates)}, not the shifted today #{shifted} — " <>
              "the seam is not reaching Samen.Transformers.CoreAttributes.now/0"
-  end
-
-  # ── fixture ────────────────────────────────────────────────────────────────
-
-  defp admin_scope(org) do
-    %Samen.Scope{
-      actor: %{id: "a:#{org.id}", org_id: org.id, role: :admin, kind: :tenant, plane: :tenant}
-    }
-  end
-
-  defp account!(org, code) do
-    Erp.Account
-    |> Ash.Query.filter(org_id == ^org and code == ^code)
-    |> Ash.read_one!(authorize?: false)
-  end
-
-  defp item!(admin, org, sku, name, inventory_account) do
-    Erp.Item
-    |> Ash.Changeset.for_create(
-      :create,
-      %{
-        org_id: org,
-        sku: sku,
-        name: name,
-        kind: :stocked,
-        default_inventory_account_id: inventory_account.id
-      },
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp warehouse!(admin, org) do
-    Erp.Warehouse
-    |> Ash.Changeset.for_create(
-      :create,
-      %{org_id: org, code: "WH-SEAM", name: "Clock Seam Warehouse"},
-      scope: admin
-    )
-    |> Ash.create!()
-  end
-
-  defp stock!(org, item, warehouse, qty, unit_cost_cents) do
-    Erp.StockLedger
-    |> Ash.Changeset.for_create(
-      :record,
-      %{
-        org_id: org,
-        kind: :receipt,
-        qty: qty,
-        unit_cost_cents: unit_cost_cents,
-        item_id: item.id,
-        warehouse_id: warehouse.id
-      },
-      authorize?: false
-    )
-    |> Ash.create!(authorize?: false)
   end
 end
