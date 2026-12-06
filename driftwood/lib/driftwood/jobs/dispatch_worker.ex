@@ -34,7 +34,7 @@ defmodule Driftwood.Jobs.DispatchWorker do
         driver_id: driver_id,
         load_id: load_id,
         status: :dispatched,
-        dispatched_at: DateTime.utc_now() |> DateTime.truncate(:second)
+        dispatched_at: Samen.Clock.now() |> DateTime.truncate(:second)
       },
       actor: actor,
       authorize?: true

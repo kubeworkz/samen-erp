@@ -1302,7 +1302,7 @@ defmodule Driftwood.Seeds do
     read_notification
     |> Ash.Changeset.for_update(
       :update,
-      %{read_at: DateTime.utc_now() |> DateTime.truncate(:second), status: :read},
+      %{read_at: Samen.Clock.now() |> DateTime.truncate(:second), status: :read},
       authorize?: false
     )
     |> Ash.update!(authorize?: false)

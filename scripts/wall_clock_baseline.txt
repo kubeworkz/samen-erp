@@ -5,9 +5,6 @@
 # SHRINK: adding a site fails the gate, and fixing one fails the gate until its count
 # is lowered (that staleness check is what stops this file becoming a mute button).
 # Regenerate after fixing sites:  elixir scripts/wall_clock_lint.exs <paths> --write-baseline
-driftwood/lib/driftwood/crypto_shred_gameday.ex	W1	`occurred_at:`	1
-driftwood/lib/driftwood/jobs/dispatch_worker.ex	W1	`dispatched_at:`	1
-driftwood/lib/driftwood/seeds.ex	W1	`read_at:`	1
 samen_core/lib/samen/ai/agent.ex	W1	`next_turn_at:`	1
 samen_core/lib/samen/ai/agent/breaker.ex	W1	`killed_at:`	1
 samen_core/lib/samen/ai/agent/breaker.ex	W1	`rearmed_at:`	1

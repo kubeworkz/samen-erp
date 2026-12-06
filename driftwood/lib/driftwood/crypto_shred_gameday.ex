@@ -129,7 +129,7 @@ defmodule Driftwood.CryptoShredGameday do
           subject_id: driver_id,
           correlation_id: org_id,
           detail: "dispatch load ##{i} (ticket DW-#{unique()})",
-          occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+          occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
         })
     end
 
