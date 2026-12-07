@@ -172,7 +172,7 @@ defmodule Samen.Identity.LoginFailure do
   # Private
   # ---------------------------------------------------------------------------
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   defp repo!(resource) do
     AshPostgres.DataLayer.Info.repo(resource) ||

@@ -71,7 +71,7 @@ defmodule Samen.Ingest.Event do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc "The bounded envelope statuses."
   def statuses, do: @statuses

@@ -61,7 +61,7 @@ defmodule Samen.Delivery.EmailEvent do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc "The bounded kind values."
   def kinds, do: @kinds

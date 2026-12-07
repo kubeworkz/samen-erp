@@ -115,6 +115,23 @@ config :samen_core, Samen.Approvals,
   approval_resource: Samen.WebTest.Approvals.Approval,
   repo: Samen.WebTest.Repo
 
+# ADR-057 (sponsored tier) — the test host's sponsor fixture: the permit-list
+# the shell sweep (`tenant_shell_coverage_test.exs`) reads to prove the shipped
+# config names only permitted surfaces (`Samen.Ads.Surfaces.allowed?/1`) and
+# that one safe, first-party creative builds (`Samen.Ads.Sponsor.from_config/2`).
+# Test-env only: `config/config.exs` ships the empty map, so nothing serves by
+# default.
+config :samen_core, :ads,
+  sponsors: %{
+    Samen.Web.CRM.ContactsLive => %{
+      id: "samen-house-sponsor",
+      name: "Samen House Sponsor",
+      headline: "Freight that keeps the promise",
+      body: "Fixed lanes, quoted in the CRM.",
+      href: "https://example.com/samen-house-sponsor"
+    }
+  }
+
 config :samen_core, Samen.Approvals.Registry,
   kinds: %{
     (Atom.to_string(Samen.WebTest.Erp.JournalApprovalPolicy) <> ":update") =>
@@ -122,3 +139,11 @@ config :samen_core, Samen.Approvals.Registry,
     (Atom.to_string(Samen.WebTest.Erp.ApprovalPolicy) <> ":update") =>
       {:tenant, Samen.Scopes.Finance.ApprovalPolicyApproval}
   }
+
+# The clock seam (`Samen.Clock`) — the SAME `SAMEN_TEST_TODAY` mapping
+# `samen_core/config/test.exs` applies, so a shifted run can prove a stamp on a
+# HOST-mounted resource here (`Samen.WebTest.Operator.LoginFailure`) and not only
+# in the kernel. Unset in every ordinary run, so nothing moves by default.
+if test_today = System.get_env("SAMEN_TEST_TODAY") do
+  config :samen_core, today_override: Date.from_iso8601!(test_today)
+end

@@ -73,7 +73,7 @@ defmodule Samen.Webhook.Event do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc "The bounded status values (`received | processing | processed | dead`)."
   def statuses, do: @statuses
@@ -199,6 +199,9 @@ defmodule Samen.Webhook.Event do
   previous `desc` inverted this (desc sorts `1` before `0`, putting dead rows
   LAST, contradicting this very docstring). The tiebreak (`desc: e.inserted_at`,
   most-recent first) is a SEPARATE `order_by` term, unaffected by the fix.
+  `inserted_at` is `Samen.Clock`-stamped, so a shifted suite gives every row the
+  SAME instant; the final `asc: e.id` makes the order TOTAL (repeatable) rather
+  than planner-dependent when those instants tie.
   """
   @spec list_for_operator(module(), keyword()) :: [t()]
   def list_for_operator(repo, opts \\ []) when is_atom(repo) do
@@ -208,7 +211,8 @@ defmodule Samen.Webhook.Event do
       from(e in __MODULE__,
         order_by: [
           asc: fragment("case when ? = 'dead' then 0 else 1 end", e.status),
-          desc: e.inserted_at
+          desc: e.inserted_at,
+          asc: e.id
         ],
         limit: ^limit
       )

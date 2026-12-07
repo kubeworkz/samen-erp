@@ -32,8 +32,22 @@ defmodule Samen.Clock do
   `aged_on/0`). A new site that keeps calling `Date.utc_today/0` directly is
   invisible to this seam and can drift again; `scripts/clock_seam_test.sh` runs the
   date-sensitive suites at a shifted today, which fails loudly both when a fixture
-  pins its anchor AND when a receipt is stamped outside the seam (the suite's own
+  pins its anchor AND   when a receipt is stamped outside the seam (the suite's own
   "nothing is aged yet" case flips).
+
+  ORDERING — TIME COMES FROM HERE, ORDER COMES FROM A KEY. A shifted run pins
+  every stamp to the SAME instant, so a seam-stamped timestamp can never be a
+  strict total-order or uniqueness key on its own:
+
+    * dedupe/idempotency stays on NATURAL keys (a provider's event id, an
+      `(org, subscriber)` pair, `(key_kind, key_value)`) — never on a stamp, so
+      a tie can neither merge nor resurrect a row;
+    * a read that orders on a stamped column carries a deterministic tiebreak
+      (`id`) so equal instants still produce a repeatable order instead of a
+      planner-dependent one;
+    * the seam does NOT fabricate sub-second offsets to break ties. Where
+      recency genuinely decides an outcome ("latest event wins"), the answer is
+      an explicit sequence column, not a nudged timestamp.
   """
 
   @doc """
@@ -51,12 +65,20 @@ defmodule Samen.Clock do
   @doc """
   Now, per the seam. A shifted run pins time-of-day to noon UTC so a stamped
   timestamp's calendar date is unambiguous.
+
+  The shifted value carries MICROSECOND precision, exactly like the
+  `DateTime.utc_now/0` it stands in for: `DateTime.truncate/2` only ever LOWERS
+  precision, so a precision-0 noon would keep precision 0 through the
+  `|> DateTime.truncate(:microsecond)` idiom every `:utc_datetime_usec` stamping
+  site uses and Ecto would reject the value. Callers compare instants
+  (`DateTime.compare/2`), never struct equality, because two equal instants can
+  differ in recorded precision.
   """
   @spec now() :: DateTime.t()
   def now do
     case override() do
       nil -> DateTime.utc_now()
-      %Date{} = date -> DateTime.new!(date, ~T[12:00:00], "Etc/UTC")
+      %Date{} = date -> DateTime.from_naive!(NaiveDateTime.new!(date, ~T[12:00:00.000000]), "Etc/UTC")
     end
   end
 

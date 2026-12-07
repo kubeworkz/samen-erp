@@ -270,5 +270,5 @@ defmodule Samen.Mailbox.Sync do
   defp provider_label(module) when is_atom(module),
     do: module |> Module.split() |> List.last() |> Macro.underscore()
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

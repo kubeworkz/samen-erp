@@ -49,7 +49,7 @@ defmodule Samen.Delivery.Suppression do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc "The bounded reason values."
   def reasons, do: @reasons
@@ -114,6 +114,10 @@ defmodule Samen.Delivery.Suppression do
   this tenant get their email" read (`Samen.Delivery.EmailEvent.list_for_org/3` is
   the event-history half). No PII column exists here (see moduledoc); resolving
   "who" from `subscriber_id` is the caller's job, through `PiiResolution`.
+
+  `inserted_at` is `Samen.Clock`-stamped, so a suite shifted onto the seam gives
+  every row the SAME instant; `asc: s.id` is the tiebreak that keeps "newest
+  first" a TOTAL order instead of a planner-dependent one.
   """
   @spec list_for_org(module(), String.t(), keyword()) :: [t()]
   def list_for_org(repo, org_id, opts \\ []) when is_atom(repo) do
@@ -122,7 +126,7 @@ defmodule Samen.Delivery.Suppression do
     repo.all(
       from(s in __MODULE__,
         where: s.org_id == ^org_id,
-        order_by: [desc: s.inserted_at],
+        order_by: [desc: s.inserted_at, asc: s.id],
         limit: ^limit
       )
     )

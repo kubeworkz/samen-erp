@@ -24,9 +24,18 @@
 #      stamping site (`Samen.Transformers.CoreAttributes.now/0`) reads the seam;
 #   3b. STAMP WITNESS (`samen_core/test/support/clock_seam_stamp_witness.exs`) PASSES:
 #      every `samen_core` wall-clock site burned down so far stamps the shift on its
-#      REAL stored column (backup `verified_at`, DSAR `exported_at`, KMS `created_at`,
-#      local-sink `captured_at`, timesheet `submitted_at`/`approved_at`). The lint can
-#      only prove the wall-clock read is gone; this proves the seam's value lands;
+#      REAL stored column (batch 1: backup `verified_at`, DSAR `exported_at`, KMS
+#      `created_at`, local-sink `captured_at`, timesheet `submitted_at`/`approved_at`;
+#      batch 2: webhook + ingest `inserted_at`/`processed_at`, suppression and
+#      deliverability-event `inserted_at`, mailbox `connected_at`/`occurred_at`/
+#      `last_synced_at`, enrollment `enrolled_at`/`reply_cutoff_at`/`next_send_at`,
+#      step-send `sent_at`). The lint can only prove the wall-clock read is gone; this
+#      proves the seam's value lands;
+#   3c. LOGIN-FAILURE WITNESS
+#      (`samen_web/test/support/clock_seam_login_failure_witness.exs`) PASSES: batch
+#      2's eighth site. `Samen.Identity.LoginFailure` writes a HOST-mounted table, so
+#      it is proven against `Samen.WebTest.Operator.LoginFailure` (samen_core mounts
+#      no Identity domain) — the window stamps AND the window cutoff are the seam's;
 #   4. NEGATIVE CONTROL (`samenerp/test/support/clock_seam_pinned_anchor.exs`) FAILS,
 #      on the anchor's own message ("nothing to draft") rather than a compile or
 #      config error — so the green in 1/2 is not vacuous either.
@@ -51,6 +60,7 @@ SHIFTED="${SAMEN_CLOCK_SEAM_DATE:-2031-03-15}"
 WITNESS_FILE="test/support/clock_seam_witness.exs"
 PINNED_FILE="test/support/clock_seam_pinned_anchor.exs"
 STAMP_WITNESS_FILE="test/support/clock_seam_stamp_witness.exs"
+LOGIN_FAILURE_WITNESS_FILE="test/support/clock_seam_login_failure_witness.exs"
 
 pass_count=0
 fail_count=0
@@ -88,6 +98,12 @@ else
   bad "checked-in fixture MISSING: samen_core/$STAMP_WITNESS_FILE — restore it; the burned-down stamps are unproven without it"
 fi
 
+if [[ -f "$REPO_ROOT/samen_web/$LOGIN_FAILURE_WITNESS_FILE" ]]; then
+  ok "checked-in fixture present: samen_web/$LOGIN_FAILURE_WITNESS_FILE"
+else
+  bad "checked-in fixture MISSING: samen_web/$LOGIN_FAILURE_WITNESS_FILE — restore it; the login-failure stamps are unproven without it"
+fi
+
 note "samen_core finance reserve suite at a shifted today ($SHIFTED)"
 out="$(run_shifted samen_core test/finance_reserve_test.exs 2>&1)"
 code=$?
@@ -102,10 +118,21 @@ note "samen_core stamp witness: each burned-down site carries the shifted instan
 out="$(run_shifted samen_core "$STAMP_WITNESS_FILE" 2>&1)"
 code=$?
 witness_passed=$(printf '%s' "$out" | grep -oE "Result: [0-9]+ passed" | tail -1)
-if [[ "$code" == 0 ]] && [[ "$witness_passed" == "Result: 6 passed" ]]; then
-  ok "samen_core stamp witness passes at $SHIFTED ($witness_passed — the seam reaches all five sites)"
+if [[ "$code" == 0 ]] && [[ "$witness_passed" == "Result: 13 passed" ]]; then
+  ok "samen_core stamp witness passes at $SHIFTED ($witness_passed — the seam reaches all twelve batch-1/2 stamps)"
 else
   bad "samen_core stamp witness failed at $SHIFTED (exit $code, ${witness_passed:-no Result line}) — a burned-down stamp is not reading Samen.Clock, or the override was ignored"
+  printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
+fi
+
+note "samen_web login-failure witness: the durable window is stamped from the seam"
+out="$(run_shifted samen_web "$LOGIN_FAILURE_WITNESS_FILE" 2>&1)"
+code=$?
+failure_passed=$(printf '%s' "$out" | grep -oE "Result: [0-9]+ passed" | tail -1)
+if [[ "$code" == 0 ]] && [[ "$failure_passed" == "Result: 2 passed" ]]; then
+  ok "samen_web login-failure witness passes at $SHIFTED ($failure_passed — window stamps and cutoff are the seam's)"
+else
+  bad "samen_web login-failure witness failed at $SHIFTED (exit $code, ${failure_passed:-no Result line}) — LoginFailure's window is not reading Samen.Clock, or samen_web's test env ignored the shift"
   printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
 fi
 

@@ -231,5 +231,5 @@ defmodule Samen.Sequences.SendWorker do
   @doc false
   def env, do: Application.get_env(:samen_core, :delivery_env, @compiled_env)
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

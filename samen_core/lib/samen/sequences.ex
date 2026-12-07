@@ -421,8 +421,11 @@ defmodule Samen.Sequences do
       {:error, e}
   end
 
-  defp in_future(n, :hours), do: DateTime.utc_now() |> DateTime.add(n * 3600, :second) |> DateTime.truncate(:second)
-  defp in_future(n, :seconds), do: DateTime.utc_now() |> DateTime.add(n, :second) |> DateTime.truncate(:second)
+  # Both the stamp (`now/0`) and the schedule (`in_future/2`) read the SAME clock:
+  # a shifted suite would otherwise stamp `enrolled_at` on the seam's day while
+  # scheduling `next_send_at` off the wall clock, i.e. a step due ~5 years early.
+  defp in_future(n, :hours), do: Samen.Clock.now() |> DateTime.add(n * 3600, :second) |> DateTime.truncate(:second)
+  defp in_future(n, :seconds), do: Samen.Clock.now() |> DateTime.add(n, :second) |> DateTime.truncate(:second)
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end
