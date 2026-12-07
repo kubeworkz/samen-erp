@@ -140,7 +140,7 @@ defmodule Samen.Scopes.Inventory.FulfillOrder do
         |> Ash.Changeset.force_change_attribute(:invoice_id, invoice.id)
         |> Ash.Changeset.force_change_attribute(
           :fulfilled_at,
-          DateTime.utc_now() |> DateTime.truncate(:second)
+          Samen.Clock.now() |> DateTime.truncate(:second)
         )
       else
         {:error, reason} ->

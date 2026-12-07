@@ -56,7 +56,7 @@ defmodule Samen.Scopes.Support.CsatSurveyDispatch do
       Ash.Changeset.force_change_attribute(
         changeset,
         :resolved_at,
-        DateTime.utc_now() |> DateTime.truncate(:second)
+        Samen.Clock.now() |> DateTime.truncate(:second)
       )
     else
       changeset

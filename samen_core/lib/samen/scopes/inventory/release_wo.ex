@@ -59,7 +59,7 @@ defmodule Samen.Scopes.Inventory.ReleaseWo do
       |> Ash.Changeset.force_change_attribute(:bom_version, bom_version)
       |> Ash.Changeset.force_change_attribute(
         :released_at,
-        DateTime.utc_now() |> DateTime.truncate(:second)
+        Samen.Clock.now() |> DateTime.truncate(:second)
       )
     else
       {:error, reason} ->

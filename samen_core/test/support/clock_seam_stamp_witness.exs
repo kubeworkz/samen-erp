@@ -20,7 +20,20 @@ defmodule Samen.ClockSeamStampWitness do
     * `Samen.Sequences.SendWorker`  — `sent_at`                       (W4)
     * `Samen.Delivery.EmailEvent`   — `inserted_at`                   (W4)
 
+    BATCH 3 — the lifecycle stamps
+    * `Samen.Scopes.Hr.LeaveState`            — `decided_at`            (W3)
+    * `Samen.Automation.ReminderFire`         — `sent_at`               (W3)
+    * `Samen.Scopes.Inventory.ReleaseWo`      — `released_at`           (W3)
+    * `Samen.Scopes.Inventory.ProduceWo`      — `completed_at`          (W3)
+    * `Samen.Scopes.Inventory.FulfillOrder`   — `fulfilled_at`          (W3)
+
   each now read `Samen.Clock` instead of the wall clock.
+
+  Batch 3's sixth site, `Samen.Scopes.Support.CsatSurveyDispatch` (`resolved_at`),
+  is proven in `samen_web/test/support/clock_seam_support_witness.exs` instead:
+  the change is attached to the HOST's `Ticket` resource and `samen_core` ships no
+  ticket fixture (see `Samen.Support.ChatEscalationTest`'s moduledoc), so the
+  stamp is only reachable through a host mount.
 
   `Samen.Identity.LoginFailure` is the eighth batch-2 site, and it is proven in
   `samen_web/test/support/clock_seam_login_failure_witness.exs` instead: the module
@@ -58,6 +71,18 @@ defmodule Samen.ClockSeamStampWitness do
   alias SamenCore.Support.WorkFixture.{Timesheet, TimesheetEntry}
   alias SamenCore.Support.MailboxFixture
   alias SamenCore.Support.OutreachFixture.{Enrollment, Sequence, StepSend}
+  alias SamenCore.Support.HrFixture.{Employee, LeaveRequest}
+  alias SamenCore.Support.AutomationFixture.Reminder
+  alias SamenCore.Support.FinanceFixture.{Account, PostingAccount}
+
+  alias SamenCore.Support.InventoryFixture.{
+    Bom,
+    Item,
+    SalesOrder,
+    StockLedger,
+    Warehouse,
+    WorkOrder
+  }
 
   @shifted ~D[2031-03-15]
   @at ~U[2031-03-15 12:00:00Z]
@@ -421,12 +446,259 @@ defmodule Samen.ClockSeamStampWitness do
     assert_seam_instant(resolved.completed_at)
   end
 
+  # ==========================================================================
+  # Batch 3 — the lifecycle stamps
+  # ==========================================================================
+
+  test "a leave decision stamps decided_at from the seam" do
+    org = Ash.UUID.generate()
+    tenant = scope(org, :member)
+
+    employee =
+      Employee
+      |> Ash.Changeset.for_create(:create, %{
+        org_id: org,
+        employee_number: "SEAM-LEAVE",
+        hired_at: ~D[2026-01-05],
+        employment_type: :full_time,
+        full_name: %Samen.Type.FullName{first: "Seam", last: "Leave"},
+        work_emails: [%{label: "work", address: "seam-leave@example.test"}],
+        work_phones: [%{label: "mobile", number: "+1-555-0100"}],
+        dob: ~D[1990-01-01]
+      })
+      |> Ash.create!(scope: tenant, authorize?: true)
+
+    leave =
+      LeaveRequest
+      |> Ash.Changeset.for_create(:create, %{
+        org_id: org,
+        employee_id: employee.id,
+        kind: :vacation,
+        start_date: ~D[2026-10-05],
+        end_date: ~D[2026-10-09]
+      })
+      |> Ash.create!(scope: tenant, authorize?: true)
+
+    assert {:ok, decided} =
+             leave |> Ash.Changeset.for_update(:cancel, %{}, scope: tenant) |> Ash.update()
+
+    assert decided.status == :cancelled
+    assert_seam_instant(decided.decided_at)
+  end
+
+  test "a fired reminder stamps sent_at from the seam" do
+    org = Ash.UUID.generate()
+    recipient = Ash.UUID.generate()
+
+    prev_engine = Application.get_env(:samen_core, Samen.Notifications.Engine)
+    prev_remind = Application.get_env(:samen_core, Samen.Automation.Remind)
+
+    Application.put_env(:samen_core, Samen.Notifications.Engine,
+      notification_module: SamenCore.Support.NotificationFixture.Notification,
+      preference_module: SamenCore.Support.NotificationFixture.NotificationPreference,
+      repo: Repo
+    )
+
+    Application.put_env(:samen_core, Samen.Automation.Remind,
+      reminder_module: Reminder,
+      repo: Repo
+    )
+
+    on_exit(fn ->
+      restore_env(Samen.Notifications.Engine, prev_engine)
+      restore_env(Samen.Automation.Remind, prev_remind)
+    end)
+
+    assert {:ok, reminder} =
+             Samen.Automation.Remind.schedule(%{
+               org_id: org,
+               recipient_id: recipient,
+               subject_ref: "samen:crm.opportunity:seam",
+               # The AshOban due-scan runs on the WALL clock (it is infrastructure,
+               # not product code), so the reminder must be due NOW for the trigger
+               # to fire. The STAMP it writes is still the seam's 2031 instant —
+               # that is exactly the split this case proves.
+               remind_at: DateTime.add(DateTime.utc_now(), -120, :second),
+               note: "seam reminder",
+               source: :user
+             })
+
+    assert reminder.state == :scheduled
+
+    AshOban.Test.schedule_and_run_triggers(Reminder)
+    Oban.drain_queue(queue: :automation_timers, with_recursion: true)
+
+    fired = Ash.get!(Reminder, reminder.id, authorize?: false)
+    assert fired.state == :sent
+    assert_seam_instant(fired.sent_at)
+  end
+
+  test "a work order's release and completion stamp the seam instant" do
+    org = Ash.UUID.generate()
+    tenant = scope(org, :member)
+
+    item = new_item(tenant, org)
+    component = new_item(tenant, org)
+    warehouse = new_warehouse(tenant, org)
+
+    bom =
+      new_bom(tenant, org, item.id, [
+        %{component_item_id: component.id, qty_per: 10, scrap_pct: 0}
+      ])
+
+    wo = new_wo(tenant, org, bom, warehouse, qty: 5)
+
+    StockLedger
+    |> Ash.Changeset.for_create(:record, %{
+      org_id: org,
+      item_id: component.id,
+      warehouse_id: warehouse.id,
+      kind: :receipt,
+      qty: 10_000,
+      unit_cost_cents: 1_000
+    })
+    |> Ash.create!(scope: tenant)
+
+    released = wo |> Ash.Changeset.for_update(:release, %{}, scope: tenant) |> Ash.update!()
+    assert released.status == :released
+    assert_seam_instant(released.released_at)
+
+    completed =
+      released |> Ash.Changeset.for_update(:complete, %{}, scope: tenant) |> Ash.update!()
+
+    assert completed.status == :completed
+    assert_seam_instant(completed.completed_at)
+  end
+
+  test "a sales order's fulfillment stamps fulfilled_at from the seam" do
+    org = Ash.UUID.generate()
+    tenant = scope(org, :member)
+    admin = scope(org, :admin)
+
+    inventory_account =
+      create_account(tenant, org, "1300", "Inventory", :asset, :debit)
+
+    for {key, code, kind, side} <- [
+          {:ar_clearing, "1200", :asset, :debit},
+          {:cash, "1000", :asset, :debit},
+          {:income, "4000", :income, :credit},
+          {:cogs, "5000", :expense, :debit}
+        ] do
+      account = create_account(tenant, org, code, "Account #{code}", kind, side)
+
+      PostingAccount
+      |> Ash.Changeset.for_create(:create, %{org_id: org, key: key, account_id: account.id},
+        scope: admin
+      )
+      |> Ash.create!()
+    end
+
+    item =
+      Item
+      |> Ash.Changeset.for_create(:create, %{
+        org_id: org,
+        sku: "SKU-SEAM",
+        name: "A stocked item",
+        default_inventory_account_id: inventory_account.id
+      })
+      |> Ash.create!(scope: tenant)
+
+    warehouse = new_warehouse(tenant, org)
+
+    StockLedger
+    |> Ash.Changeset.for_create(:record, %{
+      org_id: org,
+      item_id: item.id,
+      warehouse_id: warehouse.id,
+      kind: :receipt,
+      qty: 10,
+      unit_cost_cents: 500
+    })
+    |> Ash.create!(scope: tenant)
+
+    so =
+      SalesOrder
+      |> Ash.Changeset.for_create(:create, %{
+        org_id: org,
+        customer_id: Ash.UUID.generate(),
+        number: "SO-SEAM",
+        order_date: ~D[2026-09-13],
+        warehouse_id: warehouse.id,
+        lines: [%{item_id: item.id, qty: 2, unit_price_cents: 5_000}]
+      })
+      |> Ash.create!(scope: tenant)
+
+    confirmed = so |> Ash.Changeset.for_update(:confirm, %{}, scope: tenant) |> Ash.update!()
+
+    fulfilled =
+      confirmed |> Ash.Changeset.for_update(:fulfill, %{}, scope: tenant) |> Ash.update!()
+
+    assert fulfilled.status == :fulfilled
+    assert_seam_instant(fulfilled.fulfilled_at)
+  end
+
   # Non-vacuity: the run really IS shifted — the wall clock is not the seam's date, so
   # every assertion above could have failed and did not.
   test "control: the wall clock is not the shifted date this run is pinned to" do
     assert DateTime.utc_now() |> DateTime.to_date() != @shifted
     assert_seam_instant(Clock.now())
     assert Clock.now() != DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  end
+
+  defp new_item(scope, org) do
+    Item
+    |> Ash.Changeset.for_create(:create, %{
+      org_id: org,
+      sku: "SKU-" <> binary_part(Ash.UUID.generate(), 0, 8),
+      name: "A manufactured item"
+    })
+    |> Ash.create!(scope: scope)
+  end
+
+  defp new_warehouse(scope, org) do
+    Warehouse
+    |> Ash.Changeset.for_create(:create, %{
+      org_id: org,
+      code: "WH-" <> binary_part(Ash.UUID.generate(), 0, 8),
+      name: "Factory floor"
+    })
+    |> Ash.create!(scope: scope)
+  end
+
+  defp new_bom(scope, org, item_id, lines) do
+    Bom
+    |> Ash.Changeset.for_create(:create, %{
+      org_id: org,
+      item_id: item_id,
+      name: "BOM-" <> binary_part(Ash.UUID.generate(), 0, 8),
+      lines: Enum.map(lines, &Map.put_new(&1, :scrap_pct, 0))
+    })
+    |> Ash.create!(scope: scope)
+  end
+
+  defp new_wo(scope, org, bom, warehouse, opts) do
+    WorkOrder
+    |> Ash.Changeset.for_create(:create, %{
+      org_id: org,
+      item_id: bom.item_id,
+      bom_id: bom.id,
+      warehouse_id: warehouse.id,
+      number: "WO-" <> binary_part(Ash.UUID.generate(), 0, 8),
+      qty: Keyword.fetch!(opts, :qty),
+      labor_cents: 0,
+      overhead_cents: 0
+    })
+    |> Ash.create!(scope: scope)
+  end
+
+  defp create_account(scope, org, code, name, kind, side) do
+    Account
+    |> Ash.Changeset.for_create(
+      :create,
+      %{org_id: org, code: code, name: name, kind: kind, normal_side: side},
+      scope: scope
+    )
+    |> Ash.create!()
   end
 
   defp ensure_kms do

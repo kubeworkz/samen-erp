@@ -37,7 +37,7 @@ defmodule Samen.Automation.ReminderFire do
     changeset
     |> Ash.Changeset.filter({:state, [eq: :scheduled]})
     |> Ash.Changeset.force_change_attribute(:state, :sent)
-    |> Ash.Changeset.force_change_attribute(:sent_at, DateTime.utc_now() |> DateTime.truncate(:second))
+    |> Ash.Changeset.force_change_attribute(:sent_at, Samen.Clock.now() |> DateTime.truncate(:second))
     |> Ash.Changeset.after_action(fn _changeset, result ->
       emit(reminder)
       {:ok, result}

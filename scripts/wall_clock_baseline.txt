@@ -12,7 +12,6 @@ samen_core/lib/samen/approvals.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/archival/audit.ex	W4	now/0	1
 samen_core/lib/samen/audit/impersonation_emit.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/audit_chain.ex	W1	`sealed_at:`	1
-samen_core/lib/samen/automation/reminder_fire.ex	W3	:sent_at	1
 samen_core/lib/samen/billing/fake_provider.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/billing/subscription_movement.ex	W1	`occurred_at:`	1
 samen_core/lib/samen/break_glass/reconciliation.ex	W1	`anchored_at:`	1
@@ -71,17 +70,12 @@ samen_core/lib/samen/scopes/finance/variance_posting.ex	W3	:posted_at	1
 samen_core/lib/samen/scopes/finance/vendor_credit_posting.ex	W4	now/0	1
 samen_core/lib/samen/scopes/finance/vendor_payment_profile_record.ex	W4	now/0	1
 samen_core/lib/samen/scopes/finance/void_ap_invoice.ex	W1	`entry_date:`	1
-samen_core/lib/samen/scopes/hr/leave_state.ex	W3	:decided_at	1
 samen_core/lib/samen/scopes/identity/blueprint.ex	W2	`default:`	1
-samen_core/lib/samen/scopes/inventory/fulfill_order.ex	W3	:fulfilled_at	1
 samen_core/lib/samen/scopes/inventory/goods_posting.ex	W4	now/0	1
-samen_core/lib/samen/scopes/inventory/produce_wo.ex	W3	:completed_at	1
-samen_core/lib/samen/scopes/inventory/release_wo.ex	W3	:released_at	1
 samen_core/lib/samen/scopes/inventory/ship_posting.ex	W4	now/0	1
 samen_core/lib/samen/scopes/marketing/blueprint.ex	W3	:queued_at	1
 samen_core/lib/samen/scopes/marketing/send_worker.ex	W1	`sent_at:`	1
 samen_core/lib/samen/scopes/outreach/blueprint.ex	W3	:queued_at	2
 samen_core/lib/samen/scopes/support/csat_survey.ex	W1	`responded_at:`	1
-samen_core/lib/samen/scopes/support/csat_survey_dispatch.ex	W3	:resolved_at	1
 samen_web/lib/samen/web/erp/ap_payments_live.ex	W1	`payment_date:`	1
 samen_web/lib/samen/web/erp/detail_live.ex	W1	`entry_date:`	1

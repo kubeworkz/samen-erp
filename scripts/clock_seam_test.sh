@@ -29,13 +29,19 @@
 #      batch 2: webhook + ingest `inserted_at`/`processed_at`, suppression and
 #      deliverability-event `inserted_at`, mailbox `connected_at`/`occurred_at`/
 #      `last_synced_at`, enrollment `enrolled_at`/`reply_cutoff_at`/`next_send_at`,
-#      step-send `sent_at`). The lint can only prove the wall-clock read is gone; this
-#      proves the seam's value lands;
+#      step-send `sent_at`; batch 3: leave `decided_at`, reminder `sent_at`, work-order
+#      `released_at`/`completed_at`, sales-order `fulfilled_at`). The lint can only
+#      prove the wall-clock read is gone; this proves the seam's value lands;
 #   3c. LOGIN-FAILURE WITNESS
 #      (`samen_web/test/support/clock_seam_login_failure_witness.exs`) PASSES: batch
 #      2's eighth site. `Samen.Identity.LoginFailure` writes a HOST-mounted table, so
 #      it is proven against `Samen.WebTest.Operator.LoginFailure` (samen_core mounts
 #      no Identity domain) — the window stamps AND the window cutoff are the seam's;
+#   3d. SUPPORT WITNESS (`samen_web/test/support/clock_seam_support_witness.exs`)
+#      PASSES: batch 3's sixth site. `Samen.Scopes.Support.CsatSurveyDispatch` hangs
+#      off the HOST's Ticket resource and samen_core ships no ticket fixture, so
+#      `resolved_at` is proven against `Samen.WebTest.Support.Ticket` through the real
+#      `Reads.update_ticket_status/4` path;
 #   4. NEGATIVE CONTROL (`samenerp/test/support/clock_seam_pinned_anchor.exs`) FAILS,
 #      on the anchor's own message ("nothing to draft") rather than a compile or
 #      config error — so the green in 1/2 is not vacuous either.
@@ -61,6 +67,7 @@ WITNESS_FILE="test/support/clock_seam_witness.exs"
 PINNED_FILE="test/support/clock_seam_pinned_anchor.exs"
 STAMP_WITNESS_FILE="test/support/clock_seam_stamp_witness.exs"
 LOGIN_FAILURE_WITNESS_FILE="test/support/clock_seam_login_failure_witness.exs"
+SUPPORT_WITNESS_FILE="test/support/clock_seam_support_witness.exs"
 
 pass_count=0
 fail_count=0
@@ -104,6 +111,12 @@ else
   bad "checked-in fixture MISSING: samen_web/$LOGIN_FAILURE_WITNESS_FILE — restore it; the login-failure stamps are unproven without it"
 fi
 
+if [[ -f "$REPO_ROOT/samen_web/$SUPPORT_WITNESS_FILE" ]]; then
+  ok "checked-in fixture present: samen_web/$SUPPORT_WITNESS_FILE"
+else
+  bad "checked-in fixture MISSING: samen_web/$SUPPORT_WITNESS_FILE — restore it; the ticket resolved_at stamp is unproven without it"
+fi
+
 note "samen_core finance reserve suite at a shifted today ($SHIFTED)"
 out="$(run_shifted samen_core test/finance_reserve_test.exs 2>&1)"
 code=$?
@@ -118,8 +131,8 @@ note "samen_core stamp witness: each burned-down site carries the shifted instan
 out="$(run_shifted samen_core "$STAMP_WITNESS_FILE" 2>&1)"
 code=$?
 witness_passed=$(printf '%s' "$out" | grep -oE "Result: [0-9]+ passed" | tail -1)
-if [[ "$code" == 0 ]] && [[ "$witness_passed" == "Result: 13 passed" ]]; then
-  ok "samen_core stamp witness passes at $SHIFTED ($witness_passed — the seam reaches all twelve batch-1/2 stamps)"
+if [[ "$code" == 0 ]] && [[ "$witness_passed" == "Result: 17 passed" ]]; then
+  ok "samen_core stamp witness passes at $SHIFTED ($witness_passed — the seam reaches all eighteen batch-1/2/3 stamps)"
 else
   bad "samen_core stamp witness failed at $SHIFTED (exit $code, ${witness_passed:-no Result line}) — a burned-down stamp is not reading Samen.Clock, or the override was ignored"
   printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
@@ -133,6 +146,17 @@ if [[ "$code" == 0 ]] && [[ "$failure_passed" == "Result: 2 passed" ]]; then
   ok "samen_web login-failure witness passes at $SHIFTED ($failure_passed — window stamps and cutoff are the seam's)"
 else
   bad "samen_web login-failure witness failed at $SHIFTED (exit $code, ${failure_passed:-no Result line}) — LoginFailure's window is not reading Samen.Clock, or samen_web's test env ignored the shift"
+  printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
+fi
+
+note "samen_web support witness: a resolved ticket is stamped from the seam"
+out="$(run_shifted samen_web "$SUPPORT_WITNESS_FILE" 2>&1)"
+code=$?
+support_passed=$(printf '%s' "$out" | grep -oE "Result: [0-9]+ passed" | tail -1)
+if [[ "$code" == 0 ]] && [[ "$support_passed" == "Result: 2 passed" ]]; then
+  ok "samen_web support witness passes at $SHIFTED ($support_passed — ticket resolved_at is the seam's)"
+else
+  bad "samen_web support witness failed at $SHIFTED (exit $code, ${support_passed:-no Result line}) — CsatSurveyDispatch's resolved_at is not reading Samen.Clock, or samen_web's test env ignored the shift"
   printf '%s\n' "$out" | tail -30 | sed 's/^/    /'
 fi
 

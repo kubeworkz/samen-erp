@@ -72,7 +72,7 @@ defmodule Samen.Scopes.Inventory.ProduceWo do
           |> Ash.Changeset.force_change_attribute(:actual_unit_cost_cents, unit_cost)
           |> Ash.Changeset.force_change_attribute(
             :completed_at,
-            DateTime.utc_now() |> DateTime.truncate(:second)
+            Samen.Clock.now() |> DateTime.truncate(:second)
           )
 
         {:error, reason} ->

@@ -39,7 +39,7 @@ defmodule Samen.Scopes.Hr.LeaveState do
         |> Ash.Changeset.force_change_attribute(:status, decision_status(changeset.action.name))
         |> Ash.Changeset.force_change_attribute(
           :decided_at,
-          DateTime.utc_now() |> DateTime.truncate(:second)
+          Samen.Clock.now() |> DateTime.truncate(:second)
         )
 
       other ->
