@@ -37,7 +37,10 @@
 #     keeps repeat runs as fast as the old in-place ones;
 #   * the main checkout's WORKING STATE is replicated into it before the first patch
 #     (tracked modifications as one `git diff HEAD` patch, untracked-but-not-ignored
-#     files copied), so a filtered `--changed` run still certifies an in-flight batch
+#     files copied — but only where a replay can SEE them: a selected app's own untracked
+#     files are load-bearing, dot-prefixed top-level scratch roots are never copied, and
+#     anything else outside an app is best-effort and cannot abort the run), so a filtered
+#     `--changed` run still certifies an in-flight batch
 #     whose files are not committed yet; and per patch, every touched path is pinned
 #     byte-for-byte to the main checkout's copy, so `git apply` sees exactly what it
 #     would have seen in place;
@@ -502,12 +505,46 @@ replicate_working_state() {
       || fail "could not replicate the main checkout's tracked changes into $SHADOW"
   fi
   git -C "$REPO_ROOT" ls-files --others --exclude-standard > "$WORK/main_untracked"
+  local f app in_app skipped=0
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     [[ -f "$REPO_ROOT/$f" ]] || continue
-    mkdir -p "$SHADOW/$(dirname "$f")" && cp -f "$REPO_ROOT/$f" "$SHADOW/$f" \
-      || fail "could not replicate untracked file $f into $SHADOW"
+
+    # (a) INSIDE A SELECTED APP — load-bearing, and a copy failure is fatal. `mix test` runs
+    #     with cwd in that app, so an untracked module or test file there changes what the
+    #     replay sees; silently omitting it would certify a tree the verifier never had.
+    in_app=0
+    while IFS= read -r app; do
+      [[ -n "$app" ]] || continue
+      [[ "$f" == "$app/"* ]] && { in_app=1; break; }
+    done < "$WORK/selected_apps"
+    if [[ $in_app -eq 1 ]]; then
+      mkdir -p "$SHADOW/$(dirname "$f")" && cp -f "$REPO_ROOT/$f" "$SHADOW/$f" \
+        || fail "could not replicate untracked file $f into $SHADOW"
+      continue
+    fi
+
+    # (b) DOT-PREFIXED TOP-LEVEL SCRATCH — agent logs and retry trees (`.agent_logs/`,
+    #     `.worktrees/`, `.sabotage-retry-*/`). Never copied at all. Two reasons, and both
+    #     used to hurt: it is pure overhead (this checkout carries 140 .agent_logs files plus
+    #     two retry trees, one `mkdir`+`cp` FORK each), and it was a failure point that had
+    #     nothing to do with the patches — a single `cp` dying under fork pressure aborted the
+    #     whole harness with "could not replicate untracked file .agent_logs/s9-test-locks.log",
+    #     even though no suite run from an app directory can ever open that log.
+    case "$f" in
+      .*) skipped=$((skipped + 1)); continue ;;
+    esac
+
+    # (c) ANYWHERE ELSE (docs/, scripts/, _orch/, a root note) — a verifier test that walks the
+    #     repo root can still read it, so it is copied, but only BEST-EFFORT: a failure warns and
+    #     the replay continues, because it is outside every app the selection runs in.
+    if ! { mkdir -p "$SHADOW/$(dirname "$f")" && cp -f "$REPO_ROOT/$f" "$SHADOW/$f"; } 2>/dev/null; then
+      echo "    replay tree: WARNING could not replicate untracked $f (outside the selected app(s); not load-bearing — continuing)"
+    fi
   done < "$WORK/main_untracked"
+  if [[ $skipped -gt 0 ]]; then
+    echo "    replay tree: skipped $skipped dot-prefixed untracked scratch file(s) (agent logs / retry trees) — never copied, never fatal"
+  fi
 }
 
 # sync_touched_into_shadow <listfile> — pin the replay tree's copy of every touched
@@ -601,6 +638,12 @@ fi
 if [[ $sel_count -eq 0 ]]; then
   fail "selection is empty ($sel_count of $grand_total) for filter [$(filter_label)] — nothing to certify"
 fi
+
+# The APPs this selection actually replays into. Untracked-file replication is scoped by
+# them (replicate_working_state): a suite runs with cwd inside one app, so only that app's
+# own untracked files can change what it sees. Computed here, before the replay tree exists.
+for patch in "${selected[@]}"; do meta "$patch" APP; done | sort -u > "$WORK/selected_apps"
+[[ -s "$WORK/selected_apps" ]] || fail "could not read the selected patches' APP headers"
 
 # ── structural preflight ─────────────────────────────────────────────────────
 # Run BEFORE the replay (and after the --list short-circuit above, so a preview stays
