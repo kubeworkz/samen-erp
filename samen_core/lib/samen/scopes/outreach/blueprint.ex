@@ -443,7 +443,7 @@ defmodule Samen.Scopes.Outreach.Blueprint do
           create :queue do
             accept([:org_id, :enrollment_id, :step_index])
             change(set_attribute(:status, :queued))
-            change(fn changeset, _ctx -> Ash.Changeset.force_change_attribute(changeset, :queued_at, DateTime.utc_now() |> DateTime.truncate(:second)) end)
+            change(fn changeset, _ctx -> Ash.Changeset.force_change_attribute(changeset, :queued_at, Samen.Clock.now() |> DateTime.truncate(:second)) end)
           end
 
           # Internal-only: the ONE write path Samen.Sequences.SendWorker uses to
@@ -468,7 +468,7 @@ defmodule Samen.Scopes.Outreach.Blueprint do
               Ash.Changeset.force_change_attribute(
                 changeset,
                 :queued_at,
-                DateTime.utc_now() |> DateTime.truncate(:second)
+                Samen.Clock.now() |> DateTime.truncate(:second)
               )
             end)
           end

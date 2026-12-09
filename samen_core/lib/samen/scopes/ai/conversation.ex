@@ -69,7 +69,7 @@ defmodule Samen.Scopes.Ai.Conversation do
         changeset
         |> Ash.Changeset.force_change_attribute(:message_count, count + 1)
         |> Ash.Changeset.force_change_attribute(:total_tokens, (changeset.data.total_tokens || 0) + tokens)
-        |> Ash.Changeset.force_change_attribute(:last_message_at, DateTime.utc_now())
+        |> Ash.Changeset.force_change_attribute(:last_message_at, Samen.Clock.now())
       end
     end
 

@@ -295,7 +295,7 @@ defmodule Samen.Identity.OidcLink do
     |> Ash.Changeset.force_change_attribute(:credential_id, credential_id)
     |> Ash.Changeset.force_change_attribute(:provider, provider)
     |> Ash.Changeset.force_change_attribute(:provider_uid, provider_uid)
-    |> Ash.Changeset.force_change_attribute(:linked_at, DateTime.utc_now())
+    |> Ash.Changeset.force_change_attribute(:linked_at, Samen.Clock.now())
     |> Ash.create()
   end
 

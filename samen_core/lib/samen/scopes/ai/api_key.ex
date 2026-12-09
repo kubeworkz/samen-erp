@@ -154,7 +154,7 @@ defmodule Samen.Scopes.Ai.ApiKey do
 
       change fn changeset, _context ->
         changeset
-        |> Ash.Changeset.force_change_attribute(:validated_at, DateTime.utc_now())
+        |> Ash.Changeset.force_change_attribute(:validated_at, Samen.Clock.now())
         |> Ash.Changeset.force_change_attribute(:error_count, 0)
         |> Ash.Changeset.force_change_attribute(:last_error, nil)
       end

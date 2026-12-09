@@ -644,7 +644,7 @@ defmodule Samen.Scopes.Marketing.Blueprint do
             |> Ash.Changeset.change_attribute(:campaign_id, Ash.Changeset.get_argument(changeset, :campaign_id))
             |> Ash.Changeset.change_attribute(:template_id, Ash.Changeset.get_argument(changeset, :template_id))
             |> Ash.Changeset.change_attribute(:status, :queued)
-            |> Ash.Changeset.change_attribute(:queued_at, DateTime.utc_now())
+            |> Ash.Changeset.change_attribute(:queued_at, Samen.Clock.now())
           end
         end
 

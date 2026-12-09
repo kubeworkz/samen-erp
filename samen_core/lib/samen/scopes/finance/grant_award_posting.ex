@@ -47,7 +47,7 @@ defmodule Samen.Scopes.Finance.GrantAwardPosting do
              create_entry(entry_mod, org_id, grant, cash.account_id, deferred.account_id) do
         changeset
         |> Ash.Changeset.force_change_attribute(:status, :active)
-        |> Ash.Changeset.force_change_attribute(:received_on, Date.utc_today())
+        |> Ash.Changeset.force_change_attribute(:received_on, Samen.Clock.today())
       else
         {:error, reason} ->
           add_error(changeset, "the award receipt cannot be posted: #{format(reason)}")

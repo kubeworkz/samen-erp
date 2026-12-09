@@ -17,7 +17,7 @@ defmodule Samen.Scopes.Finance.GrantClaimDecision do
         changeset = Ash.Changeset.force_change_attribute(changeset, :status, decision)
 
         if decision == :approved do
-          Ash.Changeset.force_change_attribute(changeset, :approved_on, Date.utc_today())
+          Ash.Changeset.force_change_attribute(changeset, :approved_on, Samen.Clock.today())
         else
           changeset
         end

@@ -202,7 +202,10 @@ defmodule Samen.Scopes.Automation.Blueprint do
             change(fn changeset, _ctx ->
               if is_nil(Ash.Changeset.get_data(changeset, :disabled_by_operator_at)) do
                 changeset
-                |> Ash.Changeset.force_change_attribute(:disabled_by_operator_at, DateTime.utc_now())
+                |> Ash.Changeset.force_change_attribute(
+                  :disabled_by_operator_at,
+                  Samen.Clock.now()
+                )
                 |> Ash.Changeset.force_change_attribute(
                   :disabled_reason,
                   Ash.Changeset.get_argument(changeset, :reason)

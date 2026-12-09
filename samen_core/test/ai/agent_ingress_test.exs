@@ -445,13 +445,37 @@ defmodule Samen.AI.AgentIngressTest do
     # such minima and not an absolute millisecond bound.
     @perf_samples 7
 
-    defp perf_best_of_n(fun) do
-      1..@perf_samples
+    # ... but two minima measured in two separate windows can still disagree: a load spike that
+    # lands on the 1MB samples and not on the 64KB ones reads as growth in the CODE. That is what
+    # red-lined a gate run at 4.22x on a box at load ~74 while every other case in this file
+    # passed and this one passes 48/48 standalone. So both sides are sampled INTERLEAVED (across
+    # the same window) and the block is measured `@perf_attempts` times, asserting on the best
+    # pair — an allowance against the MACHINE, not against the property: ambient load only ever
+    # ADDS time to a sample, so a real regression (a cost linear in the raw length, which
+    # measures ~16x here) cannot produce a better pair on a second attempt.
+    @perf_attempts 2
+
+    defp perf_raw_growth_ratio(small_fun, big_fun) do
+      1..@perf_attempts
       |> Enum.map(fn _ ->
-        {us, _result} = :timer.tc(fun)
-        us
+        {small_us, big_us} = perf_interleaved_min(small_fun, big_fun)
+        {big_us / max(small_us, 1), small_us, big_us}
       end)
-      |> Enum.min()
+      |> Enum.min_by(&elem(&1, 0))
+    end
+
+    # Small-then-big, repeated, so both sides are sampled under the same ambient conditions
+    # instead of all of one side's samples landing before a spike and all of the other side's
+    # after it. The minimum of each side is kept for the same reason as before.
+    defp perf_interleaved_min(small_fun, big_fun) do
+      {smalls, bigs} =
+        Enum.reduce(1..@perf_samples, {[], []}, fn _, {smalls, bigs} ->
+          {small_us, _} = :timer.tc(small_fun)
+          {big_us, _} = :timer.tc(big_fun)
+          {[small_us | smalls], [big_us | bigs]}
+        end)
+
+      {Enum.min(smalls), Enum.min(bigs)}
     end
 
     # The V14 attempt-3 bait (`iii_independent_performance_table`'s
@@ -514,12 +538,19 @@ defmodule Samen.AI.AgentIngressTest do
 
     # The raw blow-up the scaling case asserts across: 64KB (the V14 bait's own size, measured at
     # 140.37ms BEFORE this item's fix — `_orch/nodes/A11/work/timings.md`) to 16x that. Pre-A11
-    # the computation is LINEAR in the raw bytes, so its cost grows by this same factor; A11's
-    # bounded computation settles the pipeline pass by pass over a window grown only as far as it
-    # must, so its cost is flat. `@perf_max_raw_growth` sits between the two behaviours with room
-    # on both sides: the observed ratio is ~1x, and a reverted fix measures ~16x.
+    # the computation is LINEAR in the raw bytes, so its cost grows by this same factor (~16x).
+    # A11's bounded computation settles the pipeline pass by pass over a window grown only as far
+    # as it must, which makes the cost SUBLINEAR in the raw length but NOT flat: measured with the
+    # interleaved sampler on an idle box this case reads 3.52x and 3.58x. (A flat ~1x was the
+    # earlier claim here; the number was never measured, and it was wrong.)
+    #
+    # `@perf_max_raw_growth` therefore sits between ~3.5x (the fixed code, even with load; load only
+    # ever adds time) and ~16x (the regression, which is linear in the raw bytes). 8.0 leaves ~2.3x
+    # of room above the measurement and still refuses anything near-linear by a factor of 2 — it is
+    # a separation with headroom on BOTH sides, not a tolerance on the property. 4.0 was too tight:
+    # it left ~12% room, which is why a loaded box red-lined this case at 4.22x.
     @perf_raw_growth 16
-    @perf_max_raw_growth 4.0
+    @perf_max_raw_growth 8.0
 
     test "RED against pre-A11: a packed-label-opener flood is bounded by the RENDERED length, not the raw length" do
       # WHY THIS IS A SCALING ASSERTION AND NOT A MILLISECOND BOUND. A11's contract (§8
@@ -532,7 +563,9 @@ defmodule Samen.AI.AgentIngressTest do
       # other case in the file passed at ~24ms on a quiet one. It red-lined a full-gate run for a
       # reason with nothing to do with the item. A ratio between two measurements taken by THIS
       # process moments apart cannot be moved that way: machine speed and ambient load enter both
-      # sides and cancel, instead of one side of a fixed threshold.
+      # sides and cancel, instead of one side of a fixed threshold. (The two sides can still be
+      # measured in different windows, which is what `perf_raw_growth_ratio/2` closes by
+      # interleaving them and retrying — see its comment.)
       small = packed_label_opener_flood(65_536)
       big = packed_label_opener_flood(65_536 * @perf_raw_growth)
 
@@ -544,16 +577,16 @@ defmodule Samen.AI.AgentIngressTest do
       rendered_note(small)
       rendered_note(big)
 
-      t_small = perf_best_of_n(fn -> rendered_note(small) end)
-      t_big = perf_best_of_n(fn -> rendered_note(big) end)
+      {growth, t_small, t_big} =
+        perf_raw_growth_ratio(fn -> rendered_note(small) end, fn -> rendered_note(big) end)
 
-      growth = t_big / max(t_small, 1)
       ms = fn us -> Float.round(us / 1000.0, 2) end
 
       assert growth < @perf_max_raw_growth,
              "render_scalar/2's cost grew #{Float.round(growth, 2)}x when the RAW flood grew " <>
                "#{@perf_raw_growth}x (#{ms.(t_small)}ms at 64KB -> #{ms.(t_big)}ms at " <>
-               "#{div(byte_size(big), 1024)}KB, best of #{@perf_samples}), so it is scaling with " <>
+               "#{div(byte_size(big), 1024)}KB, best of #{@perf_samples} interleaved pairs over " <>
+               "#{@perf_attempts} attempt(s)), so it is scaling with " <>
                "the raw input instead of with the rendered length. Pre-A11 this cost ~140ms on " <>
                "the V14 bait, because Secrets.redact/1 ran on the FULL raw binary before " <>
                "truncating to 500 bytes."

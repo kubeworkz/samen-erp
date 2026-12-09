@@ -112,7 +112,7 @@ defmodule Samen.Scopes.Finance.VariancePosting do
     |> Ash.Changeset.force_change_attribute(:variance_account_id, variance_account.account_id)
     |> Ash.Changeset.force_change_attribute(:disposition_account_id, target_account.account_id)
     |> Ash.Changeset.force_change_attribute(:disposition, row.disposition)
-    |> Ash.Changeset.force_change_attribute(:posted_at, DateTime.utc_now())
+    |> Ash.Changeset.force_change_attribute(:posted_at, Samen.Clock.now())
   end
 
   defp force_id(changeset, nil), do: changeset

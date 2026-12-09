@@ -370,7 +370,7 @@ defmodule Samen.Identity.Invite do
     |> Ash.Changeset.force_change_attribute(:hash_scheme, scheme)
     # Token possession IS the email-ownership proof (ADR-035 §5 A5) — the
     # invite-minted credential is pre-verified, no separate email_verify loop.
-    |> Ash.Changeset.force_change_attribute(:verified_at, DateTime.utc_now() |> DateTime.truncate(:second))
+    |> Ash.Changeset.force_change_attribute(:verified_at, Samen.Clock.now() |> DateTime.truncate(:second))
     |> Ash.create()
   end
 

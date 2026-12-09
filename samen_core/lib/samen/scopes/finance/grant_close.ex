@@ -19,7 +19,7 @@ defmodule Samen.Scopes.Finance.GrantClose do
       else
         changeset
         |> Ash.Changeset.force_change_attribute(:status, :closed)
-        |> Ash.Changeset.force_change_attribute(:closed_on, Date.utc_today())
+        |> Ash.Changeset.force_change_attribute(:closed_on, Samen.Clock.today())
       end
     end)
   end
