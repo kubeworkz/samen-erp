@@ -17,7 +17,14 @@ Samen.TestDb.boot!(Repo)
 # production never runs under the test harness. Ensure the CURRENT + upcoming months'
 # partitions so audit-writing tests never hit "no partition of relation aud_event" once the
 # wall clock rolls past the launch month (the pawchart/driftwood posture).
-Samen.AuditEvent.PartitionManager.ensure_upcoming_partitions(Repo, Date.utc_today(), 2)
+# Anchored on `Samen.Clock.today/0` (not the wall clock) so a shifted-today run
+# (`scripts/clock_seam_test.sh`) partitions the month its seam-stamped audit rows land in;
+# `months_back: 1` keeps the backdated-row window closed (23514 on a month boundary).
+Samen.AuditEvent.PartitionManager.ensure_rolling_partitions(Repo,
+  today: Samen.Clock.today(),
+  months_back: 1,
+  months_ahead: 2
+)
 
 Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
 

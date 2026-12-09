@@ -89,13 +89,23 @@ Ecto.Migrator.run(TestRepo, :up, all: true)
 # runs under the test harness. Ensure the CURRENT + upcoming months' partitions so audit-writing
 # tests never hit "no partition of relation aud_event" once the wall clock rolls past the launch
 # month (forward-safe; the ensure is idempotent).
-Samen.AuditEvent.PartitionManager.ensure_upcoming_partitions(TestRepo, Date.utc_today(), 2)
-
-# ...and the PREVIOUS month(s): audit rows are written with BACKDATED timestamps (e.g. an
-# "occurred_at = now - 25h" fixture) that reach across a month boundary in the first days of
-# each month — without the previous month's partition those writes fail with 23514. The ensure
-# is idempotent and never drops anything. (Real regression observed 2026-10-01 00:26 UTC.)
-Samen.AuditEvent.PartitionManager.ensure_recent_partitions(TestRepo, 1)
+#
+# The anchor is `Samen.Clock.today/0`, NOT `Date.utc_today/0`: audit rows are stamped from the
+# seam, so a shifted-today run (`scripts/clock_seam_test.sh`) writes rows at the shifted date and
+# needs THAT month's partitions. Anchoring on the wall clock left the shifted month unpartitioned
+# and turned every shifted audit write into a 23514 (found at 2031-03-15 with approvals stamping
+# from the seam).
+#
+# `ensure_rolling_partitions/2` covers the PREVIOUS month too: audit rows are written with
+# BACKDATED timestamps (e.g. an "occurred_at = now - 25h" fixture) that reach across a month
+# boundary in the first days of each month — without the previous month's partition those writes
+# fail with 23514. The ensure is idempotent and never drops anything. (Real regression observed
+# 2026-10-01 00:26 UTC.)
+Samen.AuditEvent.PartitionManager.ensure_rolling_partitions(TestRepo,
+  today: Samen.Clock.today(),
+  months_back: 1,
+  months_ahead: 2
+)
 
 # Capture the just-migrated schema as this app's pre-migrated template (see `Samen.TestDb`):
 # every later boot clones it (~1.4s) instead of replaying 122 migrations (~34s). This runs
