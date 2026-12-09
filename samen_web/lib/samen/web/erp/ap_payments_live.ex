@@ -83,7 +83,7 @@ defmodule Samen.Web.Erp.ApPaymentsLive do
        duplicates: [],
        duplicate_ids: MapSet.new(),
        allow_duplicates: false,
-       payment_date: Date.utc_today(),
+       payment_date: Samen.Clock.today(),
        reference: "",
        memo: "",
        vendor_name: "",
@@ -152,7 +152,7 @@ defmodule Samen.Web.Erp.ApPaymentsLive do
     |> assign_new(:allow_duplicates, fn -> false end)
     |> assign_new(:error, fn -> nil end)
     |> assign_new(:selected_ids, fn -> [] end)
-    |> assign_new(:payment_date, fn -> Date.utc_today() end)
+    |> assign_new(:payment_date, fn -> Samen.Clock.today() end)
     |> assign_new(:reference, fn -> "" end)
     |> assign_new(:memo, fn -> "" end)
     |> assign_new(:vendor_name, fn -> "" end)

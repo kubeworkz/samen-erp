@@ -66,5 +66,3 @@ samen_core/lib/samen/scopes/inventory/goods_posting.ex	W4	now/0	1
 samen_core/lib/samen/scopes/inventory/ship_posting.ex	W4	now/0	1
 samen_core/lib/samen/scopes/marketing/send_worker.ex	W1	`sent_at:`	1
 samen_core/lib/samen/scopes/support/csat_survey.ex	W1	`responded_at:`	1
-samen_web/lib/samen/web/erp/ap_payments_live.ex	W1	`payment_date:`	1
-samen_web/lib/samen/web/erp/detail_live.ex	W1	`entry_date:`	1

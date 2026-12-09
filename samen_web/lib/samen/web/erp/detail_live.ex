@@ -286,7 +286,7 @@ defmodule Samen.Web.Erp.DetailLive do
       scope = Mount.scope(mount, org_id)
 
       case record
-           |> Ash.Changeset.for_update(:generate, %{entry_date: Date.utc_today()}, scope: scope)
+           |> Ash.Changeset.for_update(:generate, %{entry_date: Samen.Clock.today()}, scope: scope)
            |> Ash.update() do
         {:ok, updated} ->
           socket = load(socket)
