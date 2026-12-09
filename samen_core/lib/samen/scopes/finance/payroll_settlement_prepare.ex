@@ -251,5 +251,5 @@ defmodule Samen.Scopes.Finance.PayrollSettlementPrepare do
   defp actor_id(id) when is_binary(id), do: id
   defp actor_id(_), do: nil
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

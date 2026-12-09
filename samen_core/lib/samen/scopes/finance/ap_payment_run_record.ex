@@ -94,7 +94,7 @@ defmodule Samen.Scopes.Finance.ApPaymentRunRecord do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc """
   The request-time changeset. Only the request fields are cast; decision

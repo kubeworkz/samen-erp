@@ -55,5 +55,5 @@ defmodule Samen.Scopes.Finance.PayrollHold do
   defp error(changeset, message),
     do: Ash.Changeset.add_error(changeset, field: :base, message: message)
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

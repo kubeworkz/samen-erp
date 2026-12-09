@@ -34,5 +34,5 @@ defmodule Samen.Scopes.Finance.ExpenseTransition do
     Ash.Changeset.force_change_attribute(changeset, field, now())
   end
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

@@ -81,7 +81,7 @@ defmodule Samen.Scopes.Finance.VendorPaymentProfileRecord do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc false
   def statuses, do: @statuses

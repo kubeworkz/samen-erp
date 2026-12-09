@@ -111,7 +111,7 @@ defmodule Samen.Scopes.Finance.VendorCreditPosting do
 
   defp format(reason), do: inspect(reason)
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 
   defp memo_suffix(nil), do: ""
   defp memo_suffix(""), do: ""

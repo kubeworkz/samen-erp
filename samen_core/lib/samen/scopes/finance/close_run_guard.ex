@@ -495,5 +495,5 @@ defmodule Samen.Scopes.Finance.CloseRunGuard do
     Ash.Changeset.add_error(changeset, field: :base, message: message)
   end
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

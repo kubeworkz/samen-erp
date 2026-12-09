@@ -264,5 +264,5 @@ defmodule Samen.Scopes.Finance.CostAllocationPosting do
     end
   end
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

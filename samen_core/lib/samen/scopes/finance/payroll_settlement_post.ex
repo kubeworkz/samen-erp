@@ -216,5 +216,5 @@ defmodule Samen.Scopes.Finance.PayrollSettlementPost do
   defp actor_org_id(%{org_id: org_id}) when is_binary(org_id), do: org_id
   defp actor_org_id(_), do: nil
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

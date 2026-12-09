@@ -66,7 +66,7 @@ defmodule Samen.Scopes.Finance.ApPaymentReversalRecord do
   end
 
   @doc false
-  def now, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+  def now, do: Samen.Clock.now() |> DateTime.truncate(:microsecond)
 
   @doc "The request-time changeset; decision fields are written by the service."
   @spec request_changeset(%__MODULE__{}, map()) :: Ecto.Changeset.t()
