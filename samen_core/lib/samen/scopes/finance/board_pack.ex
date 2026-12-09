@@ -139,7 +139,7 @@ defmodule Samen.Scopes.Finance.BoardPack do
        %{
          period_key: period_key(year, month),
          period: period_view(period, year, month),
-         generated_at: DateTime.utc_now(),
+         generated_at: Samen.Clock.now(),
          exec: exec,
          kpis: kpis,
          statements: %{

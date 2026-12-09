@@ -262,7 +262,7 @@ defmodule Samen.Erasure do
           destroyed_at: nil,
           attestation_id: nil,
           km_version: nil,
-          checked_at: DateTime.utc_now()
+          checked_at: Samen.Clock.now()
         }
 
         seal_db_tiers(subject_id, absent_att, "absent", actor_id, org_id, r, rollup_opts, file_opts, bidx_specs, custom_bag_specs, record_bag_specs)

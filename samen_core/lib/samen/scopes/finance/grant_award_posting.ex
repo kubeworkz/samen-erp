@@ -70,7 +70,7 @@ defmodule Samen.Scopes.Finance.GrantAwardPosting do
 
     attrs = %{
       org_id: org_id,
-      entry_date: Date.utc_today(),
+      entry_date: Samen.Clock.today(),
       memo: "Grant award received — #{grant.award_ref}",
       source_key: @source_key,
       source_id: grant.id,

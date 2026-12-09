@@ -64,7 +64,7 @@ defmodule Samen.Scopes.Finance.ExpenseSettlement do
          {:ok, cash} <- posting_account(posting_account_resource, org_id, :cash) do
       entry_attrs = %{
         org_id: org_id,
-        entry_date: Date.utc_today(),
+        entry_date: Samen.Clock.today(),
         memo: "Expense settlement #{report.title}",
         source_key: @source_key,
         source_id: report.id,
@@ -163,5 +163,5 @@ defmodule Samen.Scopes.Finance.ExpenseSettlement do
     end
   end
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

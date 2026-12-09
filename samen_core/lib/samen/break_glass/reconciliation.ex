@@ -129,7 +129,7 @@ defmodule Samen.BreakGlass.Reconciliation do
                   subject_id: entry.subject_id,
                   actor_id: entry.actor_id,
                   correlation_id: entry.correlation_id,
-                  anchored_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+                  anchored_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
                 },
                 [
                   :local_hash,

@@ -118,7 +118,7 @@ defmodule Samen.Scopes.Finance.ArInvoicePosting do
   defp create_entry(entry_resource, org_id, invoice, amount, ar_account_id, credit_account_id) do
     attrs = %{
       org_id: org_id,
-      entry_date: Date.utc_today(),
+      entry_date: Samen.Clock.today(),
       memo: "AR invoice #{invoice.id}",
       source_key: @source_key,
       source_id: invoice.id,

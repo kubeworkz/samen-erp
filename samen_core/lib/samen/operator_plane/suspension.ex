@@ -210,7 +210,7 @@ defmodule Samen.OperatorPlane.Suspension do
       actor_id: attrs.operator_id,
       correlation_id: attrs.operator_id,
       detail: "event=#{attrs.event} #{attrs.detail}",
-      occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+      occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
     })
   rescue
     _ -> :ok

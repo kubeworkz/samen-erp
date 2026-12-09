@@ -1109,7 +1109,7 @@ defmodule Samen.Scopes.Identity.Blueprint do
             public?: true,
             allow_nil?: false,
             writable?: false,
-            default: &DateTime.utc_now/0
+            default: &Samen.Clock.now/0
           )
         end
 

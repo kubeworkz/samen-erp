@@ -119,7 +119,7 @@ defmodule Samen.Notifications.EmailDispatchWorker do
   # Persistence (best-effort; degrades to a log when unwired — SendWorker parity).
 
   defp mark_sent(message, receipt) do
-    extra = %{status: :sent, sent_at: DateTime.utc_now()}
+    extra = %{status: :sent, sent_at: Samen.Clock.now()}
 
     extra =
       case Map.get(receipt, :provider_message_id) do

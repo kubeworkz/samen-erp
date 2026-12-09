@@ -592,7 +592,7 @@ defmodule Samen.Approvals do
       actor_id: to_actor_id(actor_id),
       correlation_id: to_string(approval.id),
       detail: "event=#{event_type} kind=#{approval.kind}#{detail_suffix}",
-      occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+      occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
     })
   end
 

@@ -131,7 +131,7 @@ defmodule Samen.Marketing.ConsentChange do
       # Microsecond precision so latest-event-wins is deterministic even for two
       # transitions within the same wall-clock second (a metadata edit that flips
       # consent twice in a burst).
-      occurred_at: DateTime.utc_now()
+      occurred_at: Samen.Clock.now()
     })
     |> Ash.create!(authorize?: false)
 

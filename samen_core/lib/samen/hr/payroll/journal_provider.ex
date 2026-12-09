@@ -1287,7 +1287,7 @@ defmodule Samen.Hr.Payroll.JournalProvider do
       line_set_hash: register.line_set_hash,
       total_cents: register.total_cents,
       entry_date: register.entry_date,
-      imported_at: DateTime.utc_now() |> DateTime.truncate(:second),
+      imported_at: Samen.Clock.now() |> DateTime.truncate(:second),
       imported_by: imported_by,
       status: status,
       entry_id: entry.id,

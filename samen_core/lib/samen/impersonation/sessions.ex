@@ -383,7 +383,7 @@ defmodule Samen.Impersonation.Sessions do
       detail:
         "event=#{lifecycle} reason=#{sanitize(attrs[:reason])} " <>
           "#{(attrs[:detail] || "") |> String.trim()}",
-      occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+      occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
     })
   end
 

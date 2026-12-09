@@ -41,7 +41,7 @@ defmodule Samen.Audit.ImpersonationEmit do
            detail:
              "event=impersonation_write action=#{action_name} session=#{session_id} " <>
                "subject=#{subject_ref}",
-           occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+           occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
          }) do
       {:ok, _} -> :ok
       {:error, reason} -> {:error, reason}

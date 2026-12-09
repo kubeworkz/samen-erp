@@ -12,7 +12,7 @@ defmodule Samen.Archival.Audit do
 
   @doc "Second/usec-precision now for `archived_at` writes."
   @spec now() :: DateTime.t()
-  def now, do: DateTime.utc_now()
+  def now, do: Samen.Clock.now()
 
   @doc """
   Emit the archive/restore governance event. Best-effort at the chain layer

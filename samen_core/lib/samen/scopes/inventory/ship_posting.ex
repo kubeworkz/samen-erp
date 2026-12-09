@@ -749,5 +749,5 @@ defmodule Samen.Scopes.Inventory.ShipPosting do
 
   defp to_i(_), do: 0
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp now, do: Samen.Clock.now() |> DateTime.truncate(:second)
 end

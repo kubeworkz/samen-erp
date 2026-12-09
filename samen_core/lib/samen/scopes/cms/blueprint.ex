@@ -262,7 +262,7 @@ defmodule Samen.Scopes.Cms.Blueprint do
           # data layer.
           update :publish do
             require_atomic?(false)
-            argument(:published_at, :utc_datetime, default: &DateTime.utc_now/0)
+            argument(:published_at, :utc_datetime, default: &Samen.Clock.now/0)
 
             change(set_attribute(:status, :published))
             change(set_attribute(:published_at, arg(:published_at)))
@@ -417,7 +417,7 @@ defmodule Samen.Scopes.Cms.Blueprint do
 
           update :publish do
             require_atomic?(false)
-            argument(:published_at, :utc_datetime, default: &DateTime.utc_now/0)
+            argument(:published_at, :utc_datetime, default: &Samen.Clock.now/0)
             change(set_attribute(:status, :published))
             change(set_attribute(:published_at, arg(:published_at)))
           end

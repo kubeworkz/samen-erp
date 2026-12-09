@@ -499,7 +499,7 @@ defmodule Samen.Replay.FrameSchema do
   defp apply_sanitize(probe), do: apply(Values, :sanitize, [probe, []])
 
   defp frame(kind, payload) do
-    %{kind: kind, index: 0, occurred_at: DateTime.utc_now(), payload: payload}
+    %{kind: kind, index: 0, occurred_at: Samen.Clock.now(), payload: payload}
   end
 
   defp carrier_shaped?(term) when is_atom(term), do: term |> Atom.to_string() |> carrier_shaped?()

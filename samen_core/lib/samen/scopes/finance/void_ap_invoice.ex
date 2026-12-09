@@ -252,7 +252,7 @@ defmodule Samen.Scopes.Finance.VoidApInvoice do
   defp create_void_entry(entry_resource, bill, org_id, mirrored_lines, fx_lines) do
     attrs = %{
       org_id: org_id,
-      entry_date: Date.utc_today(),
+      entry_date: Samen.Clock.today(),
       memo: "Void of AP bill #{bill.number}",
       source_key: @source_key,
       source_id: bill.id,

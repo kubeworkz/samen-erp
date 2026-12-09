@@ -120,7 +120,7 @@ defmodule Samen.Scopes.Marketing.SendWorker do
       message,
       :delivered,
       %{
-        sent_at: DateTime.utc_now() |> DateTime.truncate(:second),
+        sent_at: Samen.Clock.now() |> DateTime.truncate(:second),
         custom: %{receipt: sanitize_receipt(receipt)}
       }
       |> put_provider_message_id(receipt),

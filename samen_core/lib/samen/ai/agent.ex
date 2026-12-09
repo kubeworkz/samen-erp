@@ -281,10 +281,12 @@ defmodule Samen.AI.Agent do
   @tool_marker "TOOL:"
   @name_pattern ~r/\A[a-z0-9][a-z0-9_.\-]*\z/
 
-  # The vault FK-token sentinel: a model-emitted tool ARG carrying it is refused BEFORE
-  # any execution (ADR-047 §4.3 — vault fields are structurally excluded from arg space;
-  # the shipped sabotage-45 tuple hole, re-proven on the agent path at A3).
-  @vt_sentinel "vt_"
+  # The vault FK-token sentinel rule (`Samen.AI.Chokepoint.sentinel?/1` — ONE rule for the
+  # whole AI plane): a model-emitted tool ARG carrying a TOKEN is refused BEFORE any
+  # execution (ADR-047 §4.3 — vault fields are structurally excluded from arg space; the
+  # shipped sabotage-45 tuple hole, re-proven on the agent path at A3). Two-sided on purpose:
+  # the model reads catalog column NAMES in its grounding, so an arg echoing `evt_archived_at`
+  # is a legitimate arg naming a column, not a vault id.
 
   # ADR-047 §5.1 recursion guard, LIVE (A4). "An agent tool may not start another agent
   # run at `depth > 0` in v1" — read literally and conservatively: an agent run at depth
@@ -1924,7 +1926,7 @@ defmodule Samen.AI.Agent do
     run
     |> Ash.Changeset.for_update(:resume, %{
       current_turn: turn_row.turn_index,
-      next_turn_at: DateTime.utc_now(),
+      next_turn_at: Samen.Clock.now(),
       # The pending proposal is CLEARED (the 2-arity encoder): an executed proposal must
       # never be re-bindable by a second decision.
       transcript: encode_transcript(goal, lines ++ new_lines),
@@ -2151,10 +2153,10 @@ defmodule Samen.AI.Agent do
     _ -> {:error, :invalid_args}
   end
 
-  defp vt_free?(value) when is_binary(value), do: not String.contains?(value, @vt_sentinel)
+  defp vt_free?(value) when is_binary(value), do: not Samen.AI.Chokepoint.sentinel?(value)
 
   defp vt_free?(value) when is_atom(value) and not is_nil(value),
-    do: not (value |> Atom.to_string() |> String.contains?(@vt_sentinel))
+    do: not Samen.AI.Chokepoint.sentinel?(Atom.to_string(value))
 
   defp vt_free?(value) when is_number(value) or is_boolean(value) or is_nil(value), do: true
   defp vt_free?(value) when is_list(value), do: Enum.all?(value, &vt_free?/1)

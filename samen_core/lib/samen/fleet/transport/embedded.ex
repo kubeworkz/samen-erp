@@ -46,7 +46,7 @@ defmodule Samen.Fleet.Transport.Embedded do
       mode: :embedded,
       status: :active,
       transport: :embedded,
-      received_at: DateTime.utc_now(),
+      received_at: Samen.Clock.now(),
       stale_after_s: nil,
       report: report
     }

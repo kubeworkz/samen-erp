@@ -261,7 +261,7 @@ defmodule Samen.AI.Agent.Breaker do
       org_id: org_id,
       agent: agent_name,
       reason: reason,
-      killed_at: DateTime.utc_now(),
+      killed_at: Samen.Clock.now(),
       killed_by: actor_id
     })
     |> Ash.create(authorize?: false)
@@ -302,7 +302,7 @@ defmodule Samen.AI.Agent.Breaker do
       {:ok, [row]} ->
         row
         |> Ash.Changeset.for_update(:rearm, %{
-          rearmed_at: DateTime.utc_now(),
+          rearmed_at: Samen.Clock.now(),
           rearmed_by: opts[:actor_id]
         })
         |> Ash.update!(authorize?: false)

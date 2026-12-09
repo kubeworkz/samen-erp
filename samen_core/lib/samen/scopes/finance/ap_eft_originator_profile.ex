@@ -211,7 +211,7 @@ defmodule Samen.Scopes.Finance.ApEftOriginatorProfile do
                    from(p in Record, where: p.id == ^profile_id),
                    set: [
                      next_file_creation_number: next,
-                     updated_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+                     updated_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
                    ]
                  )
 

@@ -212,7 +212,7 @@ defmodule Samen.Billing.SubscriptionMovement do
       # instants — the ledger read (`occurred_at` ordering) is then a strict total
       # order that respects chronology. Truncating here would collapse a rapid
       # lifecycle's movements to one tied key and re-introduce the non-total sort.
-      occurred_at: DateTime.utc_now()
+      occurred_at: Samen.Clock.now()
     })
     |> Ash.create!(authorize?: false)
 

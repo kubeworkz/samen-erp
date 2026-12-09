@@ -168,7 +168,7 @@ defmodule Samen.Scopes.Finance.CloseChecklist do
     task
     |> Ash.Changeset.for_update(
       :update,
-      %{status: :completed, completed_at: DateTime.utc_now() |> DateTime.truncate(:second)},
+      %{status: :completed, completed_at: Samen.Clock.now() |> DateTime.truncate(:second)},
       authorize?: false
     )
     |> Ash.update!(authorize?: false)

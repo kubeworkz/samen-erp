@@ -561,7 +561,7 @@ defmodule Samen.AuditChain do
         {:ok, :none}
 
       %Entry{} = e ->
-        {:ok, %{org_id: e.org_id, seq: e.seq, hash: e.hash, sealed_at: DateTime.utc_now()}}
+        {:ok, %{org_id: e.org_id, seq: e.seq, hash: e.hash, sealed_at: Samen.Clock.now()}}
     end
   end
 

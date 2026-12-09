@@ -685,7 +685,7 @@ defmodule Samen.Reveal.Grants do
       detail:
         "event=#{attrs[:event] || attrs["event"]} " <>
           "#{(attrs[:detail] || attrs["detail"] || "") |> String.trim()}",
-      occurred_at: DateTime.utc_now() |> DateTime.truncate(:microsecond)
+      occurred_at: Samen.Clock.now() |> DateTime.truncate(:microsecond)
     })
 
     # The return value is always the primary rvl_reveal_audit result.

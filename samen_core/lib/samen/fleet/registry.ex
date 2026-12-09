@@ -61,7 +61,7 @@ defmodule Samen.Fleet.Registry do
                mode: :manual,
                base_url: Map.get(attrs, :base_url),
                status: :active,
-               registered_at: DateTime.utc_now(),
+               registered_at: Samen.Clock.now(),
                stale_after_s: Map.get(attrs, :stale_after_s, @default_stale_after_s),
                # T166/ADR-050: absent -> false. Registering never publishes.
                publish_status: Map.get(attrs, :publish_status, false)
@@ -103,7 +103,7 @@ defmodule Samen.Fleet.Registry do
                  key_version: key_version,
                  kind: :shared_secret,
                  capability: :fleet_probe,
-                 activated_at: DateTime.utc_now()
+                 activated_at: Samen.Clock.now()
                },
                actor: actor
              )
@@ -147,7 +147,7 @@ defmodule Samen.Fleet.Registry do
   def revoke_credential(ns, credential_id, actor) do
     with {:ok, credential} <- Ash.get(credential_res(ns), credential_id, actor: actor) do
       credential
-      |> Ash.Changeset.for_update(:update, %{revoked_at: DateTime.utc_now()}, actor: actor)
+      |> Ash.Changeset.for_update(:update, %{revoked_at: Samen.Clock.now()}, actor: actor)
       |> Ash.update()
     end
   end
@@ -306,7 +306,7 @@ defmodule Samen.Fleet.Registry do
                display_name: token.display_name,
                mode: :heartbeat,
                status: :active,
-               registered_at: DateTime.utc_now(),
+               registered_at: Samen.Clock.now(),
                stale_after_s: @default_stale_after_s
              },
              authorize?: false
@@ -328,7 +328,7 @@ defmodule Samen.Fleet.Registry do
                kind: :ed25519,
                public_key: public_key_b64,
                capability: :fleet_heartbeat,
-               activated_at: DateTime.utc_now()
+               activated_at: Samen.Clock.now()
              },
              authorize?: false
            )
@@ -507,7 +507,7 @@ defmodule Samen.Fleet.Registry do
         app_id: app_id,
         schema_version: Map.get(payload, "schema_version", 1),
         generated_at_us: Map.get(payload, "generated_at_us", System.os_time(:microsecond)),
-        received_at: DateTime.utc_now(),
+        received_at: Samen.Clock.now(),
         transport: transport,
         payload: payload
       },
@@ -561,7 +561,7 @@ defmodule Samen.Fleet.Registry do
             target: target,
             payload: payload,
             published_by: actor_id(actor),
-            published_at: DateTime.utc_now()
+            published_at: Samen.Clock.now()
           },
           actor: actor
         )

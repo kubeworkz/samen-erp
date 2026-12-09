@@ -114,7 +114,7 @@ defmodule Samen.Billing.FakeProvider do
          provider: :fake,
          event_id: "fake_evt_#{unique_ref()}",
          kind: :unhandled,
-         occurred_at: DateTime.utc_now(),
+         occurred_at: Samen.Clock.now(),
          provider_refs: %{},
          payload: redact_payload(%{})
        }}

@@ -47,7 +47,7 @@ defmodule Samen.Delivery.FakeProvider do
            event_id: "fake_evt_#{unique_ref()}",
            kind: :unhandled,
            provider_message_id: nil,
-           occurred_at: DateTime.utc_now(),
+           occurred_at: Samen.Clock.now(),
            payload: redact_payload(%{})
          }}
       end)

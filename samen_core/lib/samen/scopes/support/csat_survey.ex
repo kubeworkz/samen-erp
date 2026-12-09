@@ -308,7 +308,7 @@ defmodule Samen.Scopes.Support.CsatSurvey do
         score: score,
         comments: comments,
         channel: :email,
-        responded_at: DateTime.utc_now()
+        responded_at: Samen.Clock.now()
       },
       authorize?: false
     )
