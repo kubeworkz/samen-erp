@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SamenERP - bend it to your business. It won't break.</title>
-<meta name="description" content="SamenERP is an open-source ERP with a design-flexible core, a ledger that refuses to be wrong, integrated AI, and enterprise shape from the first commit. MIT licensed, self-hostable, Elixir / Ash / Phoenix.">
+<title>SamenERP - your books refuse to be wrong.</title>
+<meta name="description" content="SamenERP is an open-source ERP whose books refuse to be wrong: posted entries cannot change, a closed period refuses at the database, and AI drafts but never posts. MIT licensed, self-hostable, Elixir / Ash / Phoenix.">
 <meta property="og:title" content="SamenERP - design flexibility and durability, open source">
 <meta property="og:description" content="Compose scopes instead of patching a monolith. Double-entry rules that refuse a bad entry by construction. Integrated AI grounded in your schema. Enterprise shape from the first commit.">
 <meta property="og:type" content="website">
@@ -143,7 +143,7 @@ h1 em{font-style:italic;color:var(--green-300)}
 /* ---------- flexibility ---------- */
 .flex-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:18px}
 @media(max-width:900px){.flex-grid{grid-template-columns:1fr}}
-.tile{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:clamp(20px,2.6vw,30px);position:relative;transition:border-color .18s ease,box-shadow .18s ease}
+.tile{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:clamp(20px,2.6vw,30px);position:relative;transition:border-color .18s ease,box-shadow .18s ease;min-width:0}
 .tile:hover{border-color:#d7dbd2;box-shadow:0 18px 40px -34px rgba(8,64,46,.5)}
 .tile .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber-700)}
 .tile h3{font-family:var(--display);font-weight:500;font-size:clamp(19px,2vw,23px);line-height:1.22;margin:12px 0 9px;letter-spacing:-.01em}
@@ -162,6 +162,27 @@ h1 em{font-style:italic;color:var(--green-300)}
 .layer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:6px;border:1px solid rgba(209,250,229,.16);background:rgba(209,250,229,.05);font-family:var(--mono);font-size:11px;color:#cfe6db}
 .layer span:last-child{color:#8faa9e;font-size:10px}
 .layer.mid{border-color:rgba(239,213,168,.32);background:rgba(208,138,28,.1);color:#f5e2c2}
+.tile:not(.dark) .layer{border-color:#bfe6d3;background:var(--green-50);color:var(--green-800)}
+.tile:not(.dark) .layer span:last-child{color:var(--muted)}
+.tile:not(.dark) .layer.mid{border-color:var(--amber-line);background:var(--amber-100);color:var(--amber-700)}
+.tile:not(.dark) .layer.mid span:last-child{color:var(--amber-700)}
+
+/* ---------- pillars ---------- */
+.pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:900px){.pillars{grid-template-columns:1fr}}
+.pillar{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:clamp(20px,2.6vw,28px);display:flex;flex-direction:column}
+.pillar .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber-700)}
+.pillar h3{font-family:var(--display);font-weight:500;font-size:clamp(20px,2.1vw,24px);line-height:1.2;margin:10px 0 10px;letter-spacing:-.01em}
+.pillar p{font-size:14px;color:var(--muted)}
+.pillar .p-proof{margin-top:auto;padding-top:14px;border-top:1px solid var(--rule-soft);font-size:12px;color:var(--faint);line-height:1.55}
+@media(min-width:901px){.pillar h3{min-height:2.4em}.pillar .p-proof{min-height:calc(4.65em + 14px)}}
+.pillar .p-proof b{color:var(--green-700);font-weight:600}
+.band{margin-top:16px;border-radius:10px;padding:clamp(22px,3vw,32px);background:linear-gradient(150deg,var(--green-800),var(--green-900));color:#eaf2ee}
+.band .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber-500)}
+.band h3{font-family:var(--display);font-weight:500;font-size:clamp(20px,2.4vw,28px);line-height:1.22;margin:10px 0 10px;color:#fff;letter-spacing:-.01em;max-width:36ch}
+.band p{font-size:13.5px;color:#bcd3c8;max-width:70ch}
+.close-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+@media(max-width:640px){.close-links{flex-direction:column;align-items:stretch}.close-links .btn{justify-content:center;text-align:center}}
 
 /* ---------- durability ---------- */
 .night{background:var(--night);color:var(--night-ink);position:relative;overflow:hidden}
@@ -232,6 +253,7 @@ h1 em{font-style:italic;color:var(--green-300)}
 .open{background:linear-gradient(140deg,var(--green-700),var(--green-800) 55%,var(--green-900));color:#fff;position:relative;overflow:hidden}
 .open::before{content:"";position:absolute;inset:0;background:radial-gradient(700px 320px at 85% 110%,rgba(208,138,28,.22),transparent 70%)}
 .open .wrap{position:relative;display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(32px,5vw,60px);align-items:center}
+.open .wrap>*{min-width:0}
 @media(max-width:900px){.open .wrap{grid-template-columns:1fr}}
 .open h2{font-family:var(--display);font-weight:500;font-size:clamp(30px,4vw,44px);line-height:1.1;letter-spacing:-.018em}
 .open p{color:#cfe2d9;margin-top:16px;max-width:52ch;font-size:15px}
@@ -314,8 +336,9 @@ footer{background:var(--night);color:var(--night-muted);padding:44px 0 36px;font
     <div class="wrap hero-in">
       <div>
         <span class="hero-badge"><span class="dot"></span>Open source · MIT · Elixir / Ash / Phoenix</span>
-        <h1>Bend it to your business. <em>It won't break.</em></h1>
-        <p class="lede">SamenERP is an open-source ERP with a design-flexible core, a ledger that refuses to be wrong, integrated AI, and enterprise shape from the first commit - not from an upgrade tier.</p>
+        <h1>Your books <em>refuse to be wrong.</em></h1>
+        <p class="lede">Double-entry rules that reject a bad entry. Posted entries that cannot change. A closed period that refuses a post in the database, not just on the form.</p>
+        <p class="lede" style="margin-top:12px">Open source. Self-hosted if you want. And AI that drafts the work, then stops for your signature.</p>
         <div class="hero-actions">
           <a class="btn btn-light btn-lg" href="/signup">Get started free</a>
           <a class="btn btn-night btn-lg" href="/docs">Read the docs</a>
@@ -360,6 +383,53 @@ footer{background:var(--night);color:var(--night-muted);padding:44px 0 36px;font
       <div class="stat"><div class="n">109</div><div class="l">AI core tests</div></div>
     </div>
   </div>
+
+  <!-- WHY: three pillars, one screen -->
+  <section class="section" id="why">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <div class="section-label"><span>Why Samen</span><span class="bar"></span></div>
+          <h2 class="display">Three rules. One screen.</h2>
+        </div>
+      </div>
+
+      <div class="pillars">
+        <article class="pillar">
+          <div class="k">The ledger refuses</div>
+          <h3>A posted entry cannot change.</h3>
+          <p>A posted entry is immutable. A closed period refuses at the database. The audit log is hash-linked, so a changed row shows.</p>
+          <p class="p-proof"><b>Proof:</b> the posting guards, the period lock, the database triggers. Each has a test that fails when we break it.</p>
+        </article>
+
+        <article class="pillar">
+          <div class="k">AI drafts. You sign.</div>
+          <h3>AI never posts.</h3>
+          <p>AI reads your schema, drafts inside your rules, and opens an approval. A different person approves.</p>
+          <p class="p-proof"><b>Proof:</b> a write tool opens an approval and parks the run. There is a test that fails if an AI write ever runs inline.</p>
+        </article>
+
+        <article class="pillar">
+          <div class="k">Your box. Your key.</div>
+          <h3>No per-action AI fees.</h3>
+          <p>Open source, self-hostable. Bring your own model key. The sponsor strip funds the free tier and never sees your data.</p>
+          <p class="p-proof"><b>Proof:</b> the licence in the repo. The adapter rule that refuses instead of faking success.</p>
+        </article>
+      </div>
+
+      <div class="band">
+        <div class="k">What we will not build</div>
+        <h3>Three things we will not build: an AI that posts an entry. An AI that computes the money. A vendor who can read your books.</h3>
+        <p>Amounts, tax and allocations stay in deterministic calculators. A model that rounds a cent differently is a restatement with better prose.</p>
+      </div>
+
+      <div class="close-links">
+        <a class="btn btn-green" href="https://github.com/kubeworkz/samen-erp">Clone the repo</a>
+        <a class="btn btn-ghost" href="https://github.com/kubeworkz/samen-erp/blob/main/docs/guides/ai-with-accounting.md">Read why we will not let AI post</a>
+        <a class="btn btn-ghost" href="https://github.com/kubeworkz/samen-erp/blob/main/docs/competitive-analysis.md">Compare us with Odoo, ERPNext and NetSuite</a>
+      </div>
+    </div>
+  </section>
 
   <!-- FLEXIBILITY -->
   <section class="section" id="flexibility">
