@@ -167,12 +167,15 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
     lib_paths = lib_paths(root)
     agent_files = discover_agent_files(lib_paths)
     tool_kinds = tool_kinds()
+    # ONE read of the test tree per call: the tool-coverage blob and the AgentCase
+    # proof check both used to walk and read every test file themselves.
+    test_sources = test_sources(root)
 
     floor_violations(agent_files, tool_kinds) ++
       spawn_lock_violations(lib_paths, root) ++
-      tool_callback_violations(tool_kinds, root) ++
+      tool_callback_violations(tool_kinds, test_sources) ++
       retention_violations() ++
-      agent_test_violations(agent_files, root) ++
+      agent_test_violations(agent_files, test_sources, root) ++
       agent_tools_subset_violations(agent_files) ++
       leverage_violations(root)
   end
@@ -232,6 +235,7 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
     for path <- lib_paths,
         File.regular?(path),
         source = File.read!(path),
+        tool_schema_candidate?(source),
         source_defines_tool_schema?(source),
         source_reenters_loop?(source) do
       "#{rel(path, root)}: a `tool_schema/0`-exporting module (an agent-callable tool) " <>
@@ -240,6 +244,12 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
         "agent loop."
     end
   end
+
+  # SOUND per-file prefilter before the parse. `source_defines_tool_schema?/1` can only be
+  # true for an AST `def tool_schema` head, whose source text always contains the name, so a
+  # file without that substring cannot be a violation and need not be parsed at all. On the
+  # real tree this skips the parse for ~97% of `lib/` (only agent tools declare it).
+  defp tool_schema_candidate?(source), do: String.contains?(source, "tool_schema")
 
   @doc "Does `source` define a `tool_schema/0` (an agent-tool opt-in)? (AST, text fallback.)"
   @spec source_defines_tool_schema?(String.t()) :: boolean()
@@ -617,8 +627,8 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
 
   # --- (2) every opted-in tool declares both callbacks and carries a test ----------------
 
-  defp tool_callback_violations(tool_kinds, root) do
-    test_blob = test_blob(root)
+  defp tool_callback_violations(tool_kinds, test_sources) do
+    test_blob = Enum.join(test_sources, "\n")
 
     for kind <- tool_kinds, violation <- tool_kind_violations(kind, test_blob), do: violation
   end
@@ -669,8 +679,9 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
 
   # --- (5) every discovered agent ships an AgentCase proof -------------------------------
 
-  defp agent_test_violations(agent_files, root) do
-    agentcase_test_files = agentcase_test_files(root)
+  defp agent_test_violations(agent_files, test_sources, root) do
+    agentcase_test_files =
+      Enum.filter(test_sources, &String.contains?(&1, "use Samen.AgentCase"))
 
     for {path, module} <- agent_files,
         not Enum.any?(agentcase_test_files, &String.contains?(&1, module)) do
@@ -679,13 +690,6 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
     end
   end
 
-  defp agentcase_test_files(root) do
-    for path <- test_paths(root),
-        File.regular?(path),
-        source = File.read!(path),
-        String.contains?(source, "use Samen.AgentCase"),
-        do: source
-  end
 
   # --- (6) the tree-wide leverage guard --------------------------------------------------
 
@@ -802,10 +806,8 @@ defmodule Mix.Tasks.Samen.Verify.AgentCoverage do
 
   # One concatenated blob of every test source in the tree — for the cheap "a test names
   # this kind" membership check.
-  defp test_blob(root) do
-    test_paths(root)
-    |> Enum.filter(&File.regular?/1)
-    |> Enum.map_join("\n", &File.read!/1)
+  defp test_sources(root) do
+    for path <- test_paths(root), File.regular?(path), do: File.read!(path)
   end
 
   defp repo_root(opts) do
