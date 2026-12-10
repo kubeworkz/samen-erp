@@ -28,4 +28,4 @@ diff --git a/samen_core/lib/samen/ai/agent.ex b/samen_core/lib/samen/ai/agent.ex
 +    :ok
    end
  
-   defp vt_free?(value) when is_binary(value), do: not String.contains?(value, @vt_sentinel)
+   defp vt_free?(value) when is_binary(value), do: not Samen.AI.Chokepoint.sentinel?(value)
