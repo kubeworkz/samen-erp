@@ -54,7 +54,9 @@ defmodule Samen.Web.TenantShellCoverageTest do
 
   use ExUnit.Case, async: true
 
+  alias Samen.Ads.{Sponsor, Surfaces}
   alias Samen.Web.Router
+  alias Samen.Web.Tenant.Sponsor, as: SponsorHook
 
   # Every kind `samen_module_routes/3` mounts with the TENANT gate, plus the kinds mounted by
   # their own `samen_*_routes` macros (`:settings`, `:notifications`) — `__routes__/2` is the
@@ -244,6 +246,141 @@ defmodule Samen.Web.TenantShellCoverageTest do
       assert router =~ inspect(module),
              "#{inspect(module)} is in @inline_tenant_modules but the framework router no " <>
                "longer mounts it — drop it from the sweep (or re-point it at its new macro)."
+    end
+  end
+
+  # ==========================================================================
+  # ADR-057 D10 — the sponsored-tier gate is THIS sweep, not a new mix task
+  # ==========================================================================
+
+  # The deny-list backstop (D8), swept over the MOUNTED set rather than the backstop's own
+  # hardcoded list: every wrapper page living in a denied namespace must fail
+  # `Samen.Ads.Surfaces.allowed?/1`, whatever a host's permit-list happens to say.
+  test "every wrapper page in a denied namespace fails Surfaces.allowed?/1 (ADR-057 D10)" do
+    wrappers = wrapper_modules()
+
+    denied =
+      Enum.filter(wrappers, fn module ->
+        Enum.any?(Surfaces.denied_prefixes(), &in_namespace?(module, &1))
+      end)
+
+    admitted = wrappers -- denied
+
+    # Non-vacuity: the class of surface this guard exists for is well represented in the set
+    # the route tables actually mount, and the admitted side is not empty either (otherwise
+    # `allowed?/1` admitting anything at all is untested).
+    assert length(denied) >= 20,
+           "the sweep found only #{length(denied)} mounted wrapper pages in a denied " <>
+             "namespace — the deny-list backstop is not being exercised"
+
+    assert admitted != [],
+           "every mounted wrapper page is in a denied namespace, so the backstop's " <>
+             "admission half is untested"
+
+    for module <- denied do
+      refute Surfaces.allowed?(module),
+             "#{inspect(module)} is in a denied namespace but `Samen.Ads.Surfaces.allowed?/1` " <>
+               "admits it — a sponsor config line naming it would put a strip on a money, " <>
+               "settings or trust page."
+    end
+
+    # The four money planes are represented by real mounted pages, so the backstop is checked
+    # against the surfaces it is meant to refuse rather than only against synthetic atoms.
+    for prefix <- ~w(Samen.Web.Billing Samen.Web.Erp Samen.Web.Finance Samen.Web.Banking) do
+      assert Enum.any?(wrappers, &in_namespace?(&1, prefix)),
+             "no mounted wrapper page under #{prefix} — a backstop that stopped denying that " <>
+               "plane would not show up here."
+    end
+
+    # …and the predicate is refutable (control): a hand-built module in a denied namespace is
+    # refused, while an admitted wrapper page passes.
+    refute Surfaces.allowed?(:"Elixir.Samen.Web.Settings.ProbeLive")
+    assert Surfaces.allowed?(hd(admitted))
+  end
+
+  # The permit-list half (D8): the host names the exact modules that may serve, so every entry
+  # in the config compiled into this build must be a surface the backstop admits AND a page the
+  # framework actually mounts — a stale or mistyped name serves nobody and hides a broken gate.
+  test "the shipped sponsor config names only admitted surfaces (ADR-057 D10)" do
+    sponsors = configured_sponsors()
+    wrappers = wrapper_modules()
+
+    assert sponsors != %{},
+           "no sponsor is configured in this environment, so \"the config names only admitted " <>
+             "surfaces\" is vacuously true — the gate would not be exercised"
+
+    for {surface, attrs} <- sponsors do
+      assert is_atom(surface) and not is_nil(surface),
+             "a sponsor config key is not a module: #{inspect(surface)}"
+
+      assert Surfaces.allowed?(surface),
+             "the sponsor config names #{inspect(surface)}, which is inside a denied " <>
+               "namespace — the permit-list is not a way around the backstop."
+
+      assert surface in wrappers,
+             "the sponsor config names #{inspect(surface)}, which is not a mounted tenant " <>
+               "wrapper page in this sweep — a config entry that serves nobody hides the fact " <>
+               "that no surface is really sponsored."
+
+      assert {:ok, %Sponsor{} = sponsor} = Sponsor.from_config(surface, attrs),
+             "the sponsor configured for #{inspect(surface)} is refused by " <>
+               "`Samen.Ads.Sponsor.from_config/2`, so that surface renders nothing."
+
+      assert sponsor.surface == surface
+    end
+  end
+
+  # The hook half (D2): the declaration lives in the wrapper's `__using__`, so a page cannot
+  # carry it by accident and cannot drop it without this failing. `__live__/0` is the LIVE
+  # STRUCTURE — introspecting it asserts what Phoenix will actually run, not what a source file
+  # says.
+  test "every wrapper page's mount lifecycle carries the sponsor hook (ADR-057 D10)" do
+    wrappers = wrapper_modules()
+
+    assert length(wrappers) >= 70,
+           "the sweep resolved only #{length(wrappers)} wrapper pages — the hook sweep would " <>
+             "not be representative of the mounted set"
+
+    for module <- wrappers do
+      hooks = module.__live__().lifecycle.mount |> Enum.map(& &1.id)
+
+      assert {SponsorHook, :attach} in hooks,
+             "#{inspect(module)} mounts the wrapper but its mount lifecycle carries no " <>
+               "`{Samen.Web.Tenant.Sponsor, :attach}` — the slot can be silently un-hooked for " <>
+               "that page. The declaration belongs in `Samen.Web.Tenant.Live.__using__/1`, so " <>
+               "re-declaring it per page is not the fix."
+    end
+
+    # Control: a page OUTSIDE the wrapper carries no hook, so the predicate above can fail —
+    # and the exclusion (operator plane, pre-actor auth spine) is by construction, not by
+    # omission.
+    refute {SponsorHook, :attach} in Enum.map(
+             Samen.Web.Auth.LoginLive.__live__().lifecycle.mount,
+             & &1.id
+           )
+  end
+
+  # Every module in the swept set whose CODE mounts the wrapper — the same predicate the
+  # chrome sweep uses, so "wrapper page" means one thing in this file.
+  defp wrapper_modules do
+    Enum.filter(tenant_modules(), &(code_only(source!(&1)) =~ @wrapper))
+  end
+
+  # A module-name prefix test on the module's own name (never on a route): the backstop
+  # predicate works on modules, and so does this sweep's reading of it.
+  defp in_namespace?(module, prefix) do
+    name = inspect(module)
+    name == prefix or String.starts_with?(name, prefix <> ".")
+  end
+
+  # The compiled sponsor permit-list, read the way `Samen.Ads` reads it (a `:sponsors` key, or a
+  # bare map — hosts write both shapes).
+  defp configured_sponsors do
+    case Application.get_env(:samen_core, :ads, %{}) do
+      %{sponsors: sponsors} when is_map(sponsors) -> sponsors
+      config when is_list(config) -> config |> Map.new() |> Map.get(:sponsors, %{})
+      config when is_map(config) -> config
+      _ -> %{}
     end
   end
 

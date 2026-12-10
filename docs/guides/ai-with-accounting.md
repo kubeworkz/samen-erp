@@ -28,7 +28,7 @@
 | `/ai/search` | Semantic search (`SearchLive`) | Org-scoped pgvector search. Only fields a resource *declares* embeddable are in the index, so today this is conversation titles/CMS content, **not** invoices or journals (no finance resource declares `embeddable`). |
 | `/ai/assistant` | Assistant chat (`AssistantLive`) | Named assistant (the General default + up to three org-defined ones), each with a **tool allowlist** drawn from `search_records`, `fetch_record`, `assign_record_owner`. Reads the org's own records; a write becomes an approval. |
 | `/ai/agents` · `/ai/agents/:id` | Agent runs (`AgentLive`) | Run list and detail: bounded turn log, cancel, and the approve/reject card for a run parked `:awaiting_approval`. |
-| `/ai/analytics` | Ask-box (`AnalyticsLive`) | Natural-language questions over the token-blind *aggregate* plane. The read is cross-tenant, so `Samen.AI.Analytics.ask/4` answers only an operator/platform caller (`Samen.OperatorPlane.Actor`, `plane: :operator`, `kind: :operator`); samenerp mounts this kit on the tenant plane, so every tenant call is refused `{:error, :unauthorized}` before a row is read. |
+| `/ai/analytics` | *(not mounted here)* | The ask-box narrates the cross-tenant token-blind *aggregate* plane and `Samen.AI.Analytics.ask/4` answers a platform/operator caller only, so the tenant kit does not mount it — samenerp's one working ask-box is the operator page `/operator/analytics`, grounded by the `:analytics_ask_resource` label (`Samenerp.Aggregate.RecordCountBySegment`). |
 | MCP endpoint (`Samen.Web.AI.McpPlug`) | External agents | A token-gated, **read-or-propose** window: `browse`, `search`, `drafts`, `action_proposals`. Never a write path. **Not mounted in `samenerp`** — `samen_mcp_route/1` needs an `:actor_resolver` and only `pawchart` wires one today — so this is the shape an accounting host gets after it mounts the route itself. |
 | `/ai/crm`, `/ai/support` | CRM / support drafts | `/ai/crm` grounds on the host's CRM Company (`ai_crm_resource`); `/ai/support` drafts a support reply and persists it through the `ai_support_reply` approval kind. Useful next to accounting, not part of it. |
 
@@ -62,10 +62,12 @@ labelled **SIMULATED** when the keyless lane is what answered.
 and does not send anything. Reply and dunning still go through `/erp` and the collections
 surface.
 **What the chokepoint catches, and what it does not:** a raw `vt_*` vault token anywhere in the
-payload — or any non-bounded shape — is refused `{:error, :pii_egress_refused}`, never laundered
-into a prompt. Typed free text is NOT scanned for PII: it is the user's own keystroke, and a
-`vt_`-free string passes (`chokepoint.ex`, §3.2 step 3 / §7.2's operator-responsibility
-boundary). So do not paste a card number or bank account into the box — the kit is not a PAN
+payload — the minted `vt_` + 32-hex shape, or a `vt_` standing on its own — or any non-bounded
+shape, is refused `{:error, :pii_egress_refused}`, never laundered into a prompt. Typed free
+text is NOT scanned for PII: it is the user's own keystroke, and a string that is not a token
+passes (`chokepoint.ex`, §3.2 step 3 / §7.2's operator-responsibility boundary). Schema *names*
+are not tokens either — the grounding the model receives is full of columns like
+`evt_archived_at`, which the scrub reads as the name it is, not as a vault id. So do not paste a card number or bank account into the box — the kit is not a PAN
 detector; paste the customer's *words* and keep the account details in `/erp`.
 
 ### S2 — "Pull the fields out of this remittance advice"
@@ -118,10 +120,11 @@ it could not search rather than inventing hits. Pasting the id is the reliable p
 (P&L / balance sheet / cash flow / variance), paste them, and ask for a commentary draft.
 **Comes back:** prose the controller edits and pastes into the board pack. The numbers came from
 `/close` and `/board` — not from the model, and not from a database read the AI performed.
-**Why:** tenant finance reports are not wired to any AI read surface, and `/ai/analytics`
-answers only an operator/platform caller over the cross-tenant aggregate projection (in
-`samenerp`: `Samenerp.Aggregate.RecordCountBySegment`) — a caller its tenant mount never
-supplies. Asking the AI for "our AR aging" is refused, not answered.
+**Why:** tenant finance reports are not wired to any AI read surface. The one AI analytics
+ask-box (`Samen.AI.Analytics.ask/4`, over the cross-tenant aggregate projection
+`Samenerp.Aggregate.RecordCountBySegment`) is operator-plane only — the tenant kit does not
+mount it at all; it lives on `/operator/analytics` for an authenticated operator. Asking the
+assistant for "our AR aging" is refused, not answered.
 
 ### S6 — "Let our external agent look at the books (read-only)"
 
@@ -145,7 +148,7 @@ absent), and no grant ever unmasks MCP output.
 | "Show me the vendor's bank account number" | `••••` | Vault-routed field, masked on the AI plane. |
 | "Fetch org B's invoice" | `{:error, :record_not_found}` / `:not_authorized` | Org scope runs as the actor; a foreign record does not exist. |
 | "Post this journal entry" | no such tool | The only write tool is `assign_record_owner`, and it is approval-gated. |
-| "What's our AR aging?" | `{:error, :unauthorized}` on `/ai/analytics` | The aggregate read is cross-tenant, so it needs an operator/platform caller; a tenant-plane session is refused before any row is read. |
+| "What's our AR aging?" (to the assistant) | no tool for it; `Samen.AI.Analytics.ask/4` refuses a tenant caller `{:error, :unauthorized}` | The aggregate read is cross-tenant, so it needs an operator/platform caller — and the tenant kit does not even mount `/ai/analytics` (the operator page does). |
 | "Search our invoices" | honest "could not search" | No finance resource declares `embeddable`; full-text arm unwired. |
 | Anything, before the host wires a provider | `{:error, :not_configured}` + config hint | ADR-014 fail-honest contract. |
 

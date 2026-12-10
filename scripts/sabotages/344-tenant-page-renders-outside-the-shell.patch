@@ -19,17 +19,19 @@
 # MUST_FAIL: FIRST-CLIENT: DashboardLive renders stat tiles + all three chart SVGs from aggregates
 # MUST_FAIL: the page's markup renders INSIDE the shell's main panel
 diff --git a/samen_web/lib/samen/web/tenant/live.ex b/samen_web/lib/samen/web/tenant/live.ex
+index 490e0e61..484a6dfe 100644
 --- a/samen_web/lib/samen/web/tenant/live.ex
 +++ b/samen_web/lib/samen/web/tenant/live.ex
-@@ -212,10 +212,7 @@
+@@ -238,11 +238,7 @@ defmodule Samen.Web.Tenant.Live do
  
    defp shell(assigns) do
      ~H"""
 -    <.app_shell>
 -      <:sidebar>{@sidebar_html}</:sidebar>
+-      <:sponsor>{@sponsor_html || []}</:sponsor>
 -      {@page_html}
 -    </.app_shell>
 +    {@page_html}
      """
    end
- end
+ 

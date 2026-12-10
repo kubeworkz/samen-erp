@@ -1337,3 +1337,34 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
 .note-link-stale { font-size: 11.5px; color: #92400E; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 6px; padding: 1px 6px; }
 .note-unresolved-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .note-unresolved-title { font-weight: 550; }
+
+/* ---------------------------------------------------------------------------
+ * Sponsor strip (ADR-057 D3/D9) — one quiet band, tokens only, no tracking
+ * ------------------------------------------------------------------------- */
+.ad {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  padding: 10px 30px 0; font-size: 12.5px; color: var(--muted);
+}
+.ad-label {
+  font-size: 9.5px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--faint); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px;
+}
+.ad-link { display: inline-flex; align-items: baseline; gap: 8px; color: var(--ink); text-decoration: none; }
+.ad-link:hover .ad-name { text-decoration: underline; }
+.ad-name { font-weight: 600; }
+.ad-headline { color: var(--muted); }
+.ad-body { color: var(--faint); }
+.ad-why { flex-basis: 100%; }
+.ad-why-body { margin-top: 6px; font-size: 12px; color: var(--muted); max-width: 64ch; line-height: 1.5; }
+
+/* D3's measured band: 468x60 at 900–1079px, 728x90 at >=1080px, and NOTHING below 900px —
+   the strip is hidden rather than squeezed, so a narrow pane never gets a broken band. */
+@media (min-width: 900px) and (max-width: 1079px) {
+  .ad { max-width: 468px; min-height: 60px; }
+}
+@media (min-width: 1080px) {
+  .ad { max-width: 728px; min-height: 90px; }
+}
+@media (max-width: 899px) {
+  .ad { display: none; }
+}

@@ -1,0 +1,29 @@
+# SABOTAGE: AI chokepoint sentinel scan (ADR-043 §3.2 step 3) — reverts the two-legged `vt_`
+# sentinel rule to the BARE PREFIX substring. `Samen.AI.Catalog.grounding/2` grounds every
+# completion with every registered table's COLUMN NAMES; samenerp's calendar table has `evt_*`
+# columns (`evt_archived_at`, `evt_attendees`, …), whose literal `e` + `vt_` then reads as a
+# raw vault token — so EVERY completion on that host refuses with
+# `{:error, :pii_egress_refused}`. Refutes the availability half of the rule; the token half
+# (minted SHAPE anywhere in the string, `vt_` at a token boundary) is untouched by this patch
+# and stays green, so only the name-collision legs flip.
+#
+# The rule is ONE implementation (`Samen.AI.Chokepoint.sentinel?/1`) called by every AI-plane
+# scrub, so this single hunk also flips the alignment legs: the agent tool-arg gate refusing a
+# `search_records` query that names a column, the hooks reason degrading, the ToolResult
+# renderer eliding the scalar, and the embeddings snippet dropping to nil.
+# APP: samen_core
+# TEST_FILES: test/ai/ai_prompt_masking_test.exs test/ai/agent_tools_test.exs test/ai/embeddings_test.exs
+# MUST_FAIL: a catalog grounding carrying real `evt_*` column names SEALS (no false refusal)
+# MUST_FAIL: the rule is ONE implementation: every AI-plane scrub tells a name from a token
+# MUST_FAIL: an arg NAMING a catalog column (`evt_archived_at`) is not a token
+# MUST_FAIL: a snippet survives text that merely NAMES a column (the sentinel rule is two-sided)
+--- a/samen_core/lib/samen/ai/chokepoint.ex
++++ b/samen_core/lib/samen/ai/chokepoint.ex
+@@ -127,6 +127,6 @@
+   # which is name data, not a vault token; `%Samen.AI.Catalog` remains the only producer of those
+   # names, and a real token in the same field still refuses on the SHAPE leg above.
+   @vt_sentinel "vt_"
+   @vt_token_shape Regex.compile!(@vt_sentinel <> "[0-9a-f]{32}")
+-  @vt_boundary Regex.compile!("(?:^|[^A-Za-z0-9_])" <> @vt_sentinel)
++  @vt_boundary Regex.compile!(@vt_sentinel)
+ 

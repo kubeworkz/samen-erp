@@ -1,0 +1,26 @@
+# SABOTAGE: T149 B2b (samenerp) — sets `:analytics_ask_resource` to `nil` on the
+# `samen_operator_routes` mount, so `/operator/analytics` loses its aggregate projection:
+# `Mount.label/3` returns nil, `AnalyticsLive` renders the honest `ask-unwired` notice
+# instead of the input, and an `ask` event short-circuits to `{:error, :not_configured}`
+# WITHOUT ever calling `Samen.AI.Analytics.ask/4`. The page stays fail-honest either way;
+# this patch removes the GROUNDING the host is supposed to provide. Reverts byte-exact.
+# APP: samenerp
+# TEST_FILES: test/operator_analytics_grounding_test.exs
+# MUST_FAIL: the compiled operator mount grounds the ask-box on RecordCountBySegment
+# MUST_FAIL: the ask box renders the REAL input, not the unwired notice
+# MUST_FAIL: an ask reaches the kernel with the labeled projection and narrates (never the short-circuit)
+--- a/samenerp/lib/samenerp_web/router.ex
++++ b/samenerp/lib/samenerp_web/router.ex
+@@ -670,11 +670,11 @@ defmodule SamenerpWeb.Router do
+         flags_namespace: Samenerp.Primitives,
+         # T149 B2b — the aggregate-plane projection `/operator/analytics`'s "ask" box
+         # narrates (the T144 operator caller is authorized for that cross-tenant read).
+         # This is where the ONE working analytics ask-box on this host lives, now that
+         # the tenant AI kit no longer mounts `/ai/analytics` (a tenant-plane kit cannot
+         # answer it by construction).
+-        analytics_ask_resource: Samenerp.Aggregate.RecordCountBySegment
++        analytics_ask_resource: nil
+       }
+     )
+   end
+ end

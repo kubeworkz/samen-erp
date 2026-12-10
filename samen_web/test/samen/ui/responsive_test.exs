@@ -116,6 +116,29 @@ defmodule Samen.UI.ResponsiveTest do
     assert css =~ ~r/@media \(max-width: 560px\)[^}]*\{[\s\S]*\.app\s*\{[^}]*grid-template-columns:\s*1fr/
   end
 
+  # -- sponsor strip breakpoints (ADR-057 D3/D9) -------------------------------
+
+  test "samen_ui.css ships the ad strip breakpoints and hides it below 900px" do
+    css = css()
+
+    # The band's classes (the component's markup and the sheet agree).
+    assert css =~ ".ad {"
+    assert css =~ ".ad-label"
+    assert css =~ ".ad-link"
+    assert css =~ ".ad-name"
+    assert css =~ ".ad-why"
+
+    # D3's measured sizes: 468x60 at 900–1079px, 728x90 at >=1080px…
+    assert css =~ "@media (min-width: 900px) and (max-width: 1079px)"
+    assert css =~ ".ad { max-width: 468px; min-height: 60px; }"
+    assert css =~ "@media (min-width: 1080px)"
+    assert css =~ ".ad { max-width: 728px; min-height: 90px; }"
+
+    # …and NOTHING below 900px: hidden, never a squeezed band.
+    assert css =~ "@media (max-width: 899px)"
+    assert css =~ ".ad { display: none; }"
+  end
+
   test "samen_ui.css ships the skeleton keyframes + the ⌘K palette styles" do
     css = css()
 

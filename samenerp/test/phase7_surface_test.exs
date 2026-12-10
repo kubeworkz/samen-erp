@@ -99,11 +99,6 @@ defmodule Samenerp.Phase7SurfaceTest do
       {"/ai", "ai-verb-input", "the verbs surface"},
       {"/ai/search", "ai-search-input", "the semantic search surface"},
       {"/ai/crm", "ai-crm-input", "the CRM AI surface"},
-      # The analytics surface is OPERATOR-gated by the T144 capability gate, so on a
-      # TENANT plane it deliberately renders the honest refusal NOTE instead of an ask
-      # input (the M4 "no dead-tab ask input" fix) — asserting the ask form here would
-      # be asserting the bug.
-      {"/ai/analytics", "ai-analytics-note", "the analytics ask surface"},
       {"/ai/support", "ai-support-inbound", "the support draft surface"},
       {"/ai/assistant", "ai-assistant", "the assistant surface"}
     ]
@@ -117,6 +112,15 @@ defmodule Samenerp.Phase7SurfaceTest do
       assert conn.resp_body =~ ~s(id="#{anchor}"),
              "#{path} rendered without its #{anchor} anchor — #{label} is not the expected surface"
     end
+
+    # T144 — this host mounts the AI kit on the TENANT plane, where the analytics ask-box
+    # can never answer (its kernel gate authorizes a platform/operator caller only), so the
+    # tenant kit does not mount the route at all. The one working ask-box on this host is
+    # the operator page (`/operator/analytics`), wired by the `:analytics_ask_resource` label.
+    analytics = get(build_conn(), "/ai/analytics?org=#{tenant.id}")
+
+    assert analytics.status == 404,
+           "a tenant-plane AI kit must not mount /ai/analytics (status=#{analytics.status})"
 
     # The agent run LIST has no org data yet: it must still render, honestly empty.
     agents = get(build_conn(), "/ai/agents?org=#{tenant.id}")

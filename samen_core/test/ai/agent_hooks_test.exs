@@ -759,6 +759,12 @@ defmodule Samen.AI.AgentHooksTest do
     test "reasons are bounded and token-only before they ever reach the turn log" do
       assert Hooks.bounded_reason(:policy_says_no) == "policy_says_no"
       assert Hooks.bounded_reason("plain") == "plain"
+
+      # A reason that merely NAMES a catalog column is name data, not an egress — the same
+      # two-sided sentinel rule as `Samen.AI.Chokepoint.sentinel?/1` (`evt_` + `vt_` sits
+      # INSIDE an identifier).
+      assert Hooks.bounded_reason("column evt_archived_at is gone") ==
+               "column evt_archived_at is gone"
       assert byte_size(Hooks.bounded_reason(String.duplicate("x", 500))) == 64
 
       # A vault token is not a reason, it is an egress.

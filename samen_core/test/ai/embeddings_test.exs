@@ -135,6 +135,28 @@ defmodule Samen.AI.EmbeddingsTest do
       refute dump =~ @canary, "the 🔒 canary must never reach the snippet/vector store"
     end
 
+    test "a snippet survives text that merely NAMES a column (the sentinel rule is two-sided)" do
+      # Non-vacuity for the token refusal above: `evt_` + `vt_` is ordinary text in a
+      # non-vault body — samenerp's calendar columns are NAMED `evt_archived_at`, and a body
+      # mentioning one is not a token. Dropping that snippet would hide legitimate content,
+      # which is the same false positive the chokepoint's own scrub had.
+      org = Ash.UUID.generate()
+      s = scope(org)
+
+      assert {:ok, 1} =
+               Embeddings.embed_record(
+                 s,
+                 article("the evt_archived_at column is unused in this report"),
+                 Article,
+                 opts()
+               )
+
+      assert {:ok, [%Embeddings.Hit{snippet: snippet} | _]} =
+               Embeddings.search(s, "evt_archived_at", opts())
+
+      assert is_binary(snippet) and snippet =~ "evt_archived_at"
+    end
+
     test "embeddable_fields/0 is the DSL-injected seam and the verifier (b) is GREEN for it" do
       assert Article.embeddable_fields() == [:body]
       assert Samen.Info.embeddable_fields(Article) == [:body]

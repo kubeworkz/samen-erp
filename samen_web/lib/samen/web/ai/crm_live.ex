@@ -96,7 +96,7 @@ defmodule Samen.Web.AI.CrmLive do
   def tenant_sidebar(assigns) do
     ~H"""
     <.sidebar title={name(@samen_mount, @org_id)} subtitle="AI" logo={Mount.label(@samen_mount, :glyph, "AI")}>
-      <.ai_sidebar_nav active={:crm} base={ai_base(@samen_mount)} />
+      <.ai_sidebar_nav active={:crm} base={ai_base(@samen_mount)} mount={@samen_mount} />
     </.sidebar>
     """
   end
@@ -113,7 +113,7 @@ defmodule Samen.Web.AI.CrmLive do
       ]}
     />
     <.acting_as_banner mount={@samen_mount} org_id={@org_id} acting_as={@samen_acting_as} />
-    <.ai_tabs active={:crm} base={ai_base(@samen_mount)} />
+    <.ai_tabs active={:crm} base={ai_base(@samen_mount)} mount={@samen_mount} />
 
     <%= cond do %>
       <% is_nil(@org_id) -> %>

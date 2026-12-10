@@ -21,8 +21,7 @@ config :samen_web,
 
 config :ash, disable_async?: true
 
-config :samen_web, Samen.WebTest.Repo,
-  migration_primary_key: [name: :id, type: :binary_id]
+config :samen_web, Samen.WebTest.Repo, migration_primary_key: [name: :id, type: :binary_id]
 
 # Wire the test repo into every samen_core repo seam PiiResolution/vault need. Mirrors
 # driftwood/config/config.exs so the tenant-clear / operator-masked resolution paths
@@ -67,5 +66,21 @@ config :samen_core, Oban,
   repo: Samen.WebTest.Repo,
   queues: false,
   plugins: false
+
+# ADR-057 D9 (sponsored tier) — the sponsor permit-list. Only a surface named
+# here may serve a sponsor, so an empty map is the correct v0 default: the
+# library ships able to serve nothing until a host names a surface. The
+# deny-list backstop (`Samen.Ads.Surfaces.allowed?/1`) refuses money, legal,
+# privacy and trust namespaces even if an entry names one, and
+# `Samen.Ads.Sponsor.from_config/2` refuses a creative carrying markup or a
+# non-`https` link. The `ads.server_enabled` flag is an ADR-020 flag ROW, not
+# config — its absence is what means OFF — so there is nothing to configure here.
+config :samen_core, :ads,
+  sponsors: %{},
+  # The host's materialized Billing `Entitlement` resource (ADR-057 D7), consulted once per
+  # mount for the per-org ad-free answer; `check: fn org_id, :ad_free -> ... end` overrides it.
+  # Absent (nil) ⇒ nothing is served anywhere: a host without a Billing mount cannot PROVE
+  # ad-free, and the unverifiable answer disables the strip rather than opening it (D6).
+  entitlement: nil
 
 import_config "#{config_env()}.exs"

@@ -50,8 +50,9 @@ defmodule Samen.AI.Agent.Hooks do
   # Reasons ride the bounded turn-log `meta`; this is the ceiling, in BYTES.
   @max_reason_bytes 64
 
-  # The vault FK-token sentinel. A reason carrying one is not a reason, it is an egress.
-  @vt_sentinel "vt_"
+  # The vault FK-token sentinel rule (`Samen.AI.Chokepoint.sentinel?/1`). A reason carrying a
+  # TOKEN is not a reason, it is an egress; a reason that merely NAMES a column
+  # (`evt_archived_at`) is still a bounded reason.
 
   @degraded_reason "unbounded"
   @error_reason "hook_error"
@@ -187,7 +188,7 @@ defmodule Samen.AI.Agent.Hooks do
 
   defp bound(string) do
     cond do
-      String.contains?(string, @vt_sentinel) -> @degraded_reason
+      Samen.AI.Chokepoint.sentinel?(string) -> @degraded_reason
       byte_size(string) <= @max_reason_bytes -> string
       true -> trim_valid(binary_part(string, 0, @max_reason_bytes))
     end

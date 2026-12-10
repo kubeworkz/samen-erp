@@ -1,0 +1,19 @@
+# SABOTAGE: ADS-9 (ADR-057 D10) — the decision input stops being {surface, org_id}.
+# `decision_input/3` hands `Samen.Ads.decide/1` a resolved page value alongside the
+# surface (the socket's `%Page{}`, whose rows carry vaulted PII), which is exactly the
+# shape that lets plaintext, a `%Masked{}` or a `vt_*` token reach selection.
+# APP: samen_web
+# TEST_FILES: test/samen/web/ads_masking_test.exs
+# MUST_FAIL: the decision input carries no plaintext
+diff --git a/samen_web/lib/samen/web/tenant/sponsor.ex b/samen_web/lib/samen/web/tenant/sponsor.ex
+index 239fcada..6ea9edf3 100644
+--- a/samen_web/lib/samen/web/tenant/sponsor.ex
++++ b/samen_web/lib/samen/web/tenant/sponsor.ex
+@@ -92,6 +92,7 @@ defmodule Samen.Web.Tenant.Sponsor do
+   @spec decision_input(Phoenix.LiveView.Socket.t(), Mount.t(), String.t() | nil) :: map()
+   def decision_input(socket, %Mount{} = mount, org_id) do
+     %{view: socket.view, org_id: org_id, mount: billing_mount(mount)}
++    |> Map.put(:tenant_field, socket.assigns[:page])
+   end
+ 
+   defp decide(params, session, socket) do

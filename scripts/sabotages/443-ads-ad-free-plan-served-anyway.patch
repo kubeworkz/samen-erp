@@ -1,0 +1,20 @@
+# SABOTAGE: ADS-2 (ADR-057 D10) — the ad-free entitlement stops suppressing the
+# strip. The check still runs, so a broken repo is still fail-closed, but a PAYING
+# org's `{:ok, true}` no longer blocks the decision: `enabled?/2` accepts any
+# boolean the entitlement returns.
+# APP: samen_core
+# TEST_FILES: test/ads_test.exs
+# MUST_FAIL: an :ad_free plan serves nothing
+diff --git a/samen_core/lib/samen/ads.ex b/samen_core/lib/samen/ads.ex
+index b05f7e75..c1b339e1 100644
+--- a/samen_core/lib/samen/ads.ex
++++ b/samen_core/lib/samen/ads.ex
+@@ -123,7 +123,7 @@ defmodule Samen.Ads do
+   @spec enabled?(map() | nil, String.t() | nil) :: {:ok, boolean()} | {:error, term()}
+   def enabled?(mount, org_id) do
+     with {:ok, true} <- flag_on?(org_id),
+-         {:ok, false} <- ad_free?(mount, org_id) do
++         {:ok, _ad_free} <- ad_free?(mount, org_id) do
+       {:ok, true}
+     else
+       {:error, reason} -> {:error, reason}

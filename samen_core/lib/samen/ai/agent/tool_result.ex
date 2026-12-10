@@ -83,9 +83,9 @@ defmodule Samen.AI.Agent.ToolResult do
   @max_scalar_bytes 500
   @max_lines 60
 
-  # The vault FK-token sentinel (ADR-043 §3.1 INV-7). See `render_scalar/2` and the
-  # "sentinel-bearing scalars" section of the moduledoc.
-  @vt_sentinel "vt_"
+  # The vault FK-token sentinel (ADR-043 §3.1 INV-7) — the shared rule, see
+  # `Samen.AI.Chokepoint.sentinel?/1`. See `render_scalar/2` and the "sentinel-bearing
+  # scalars" section of the moduledoc.
 
   # A11 (perf bound, §8 A5-performance row): the STARTING size of the raw window
   # `render_scalar/2` feeds to `Secrets.redact/1` + `Ingress.sanitize/1` before the existing
@@ -466,8 +466,11 @@ defmodule Samen.AI.Agent.ToolResult do
     if sentinel?(key), do: "[unrenderable]", else: "[unrenderable:#{key}]"
   end
 
-  defp sentinel?(value) when is_binary(value), do: String.contains?(value, @vt_sentinel)
-  defp sentinel?(_value), do: false
+  # A TOKEN anywhere in the rendering refuses (the `[unrenderable:…]` exit); a `vt_` inside
+  # an identifier does not — a catalog column name such as `evt_archived_at` is name data, so
+  # eliding it would hide a legitimate field from the model. Same shared rule as the
+  # chokepoint's (`Samen.AI.Chokepoint.sentinel?/1`), never a second copy of it.
+  defp sentinel?(value), do: Samen.AI.Chokepoint.sentinel?(value)
 
   # Every key this module interpolates into a line — a meta key, a record field name, a
   # search-hit key, a model-emitted ARG name. Field names are catalog-derived and arg

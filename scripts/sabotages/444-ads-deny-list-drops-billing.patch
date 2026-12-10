@@ -1,0 +1,18 @@
+# SABOTAGE: ADS-3 (ADR-057 D10) — the deny-list backstop loses the money plane.
+# `allowed?/1` now admits `Samen.Web.Billing.*`, so a mistaken sponsor-config entry
+# for an invoices page would serve a sponsor on a money surface.
+# APP: samen_core
+# TEST_FILES: test/ads_surfaces_test.exs
+# MUST_FAIL: every denied namespace is refused
+diff --git a/samen_core/lib/samen/ads/surfaces.ex b/samen_core/lib/samen/ads/surfaces.ex
+index 56d0fe03..7bde5ac5 100644
+--- a/samen_core/lib/samen/ads/surfaces.ex
++++ b/samen_core/lib/samen/ads/surfaces.ex
+@@ -18,7 +18,6 @@ defmodule Samen.Ads.Surfaces do
+ 
+   # 54 of the 83 wrapper pages, measured against `samen_web/lib` (D8).
+   @denied_prefixes [
+-    "Samen.Web.Billing",
+     "Samen.Web.Erp",
+     "Samen.Web.Finance",
+     "Samen.Web.Banking",

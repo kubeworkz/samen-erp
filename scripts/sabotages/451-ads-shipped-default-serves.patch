@@ -1,0 +1,29 @@
+# SABOTAGE: ADS-10 (ADR-057 D6, D10; step 7 — the dark launch) — the shipped default serves.
+# `config/config.exs` — the one ads declaration every host inherits — gains a named
+# surface and creative, so the library ships able to serve. The flag row is still
+# absent, and that is the point: the gate cannot lean on the kill switch to prove the
+# launch is dark, it must read the shipped declaration itself.
+# APP: samen_web
+# TEST_FILES: test/samen/web/ads_dark_launch_test.exs
+# MUST_FAIL: the shipped ads configuration names no sponsor
+diff --git a/samen_web/config/config.exs b/samen_web/config/config.exs
+index 1642c2a1..6bfbce05 100644
+--- a/samen_web/config/config.exs
++++ b/samen_web/config/config.exs
+@@ -77,7 +77,15 @@ config :samen_core, Oban,
+ # non-`https` link. The `ads.server_enabled` flag is an ADR-020 flag ROW, not
+ # config — its absence is what means OFF — so there is nothing to configure here.
+ config :samen_core, :ads,
+-  sponsors: %{},
++  sponsors: %{
++    Samen.Web.CRM.ContactsLive => %{
++      id: "shipped-house-sponsor",
++      name: "Shipped House Sponsor",
++      headline: "Freight that keeps the promise",
++      body: "Fixed lanes, quoted in the CRM.",
++      href: "https://example.com/shipped-house-sponsor"
++    }
++  },
+   # The host's materialized Billing `Entitlement` resource (ADR-057 D7), consulted once per
+   # mount for the per-org ad-free answer; `check: fn org_id, :ad_free -> ... end` overrides it.
+   # Absent (nil) ⇒ nothing is served anywhere: a host without a Billing mount cannot PROVE

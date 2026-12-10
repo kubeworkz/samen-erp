@@ -79,9 +79,10 @@ defmodule Samen.AI.Embeddings do
   # Bounded excerpt length for the self-describing Hit snippet (T152). Long enough to be
   # legible, short enough that the vector index stays a lean derived store.
   @snippet_limit 240
-  # The vault FK-token sentinel (`vt_*`). `snippet_of/1` refuses to store any snippet carrying
-  # it — a belt to the deny-by-default brace (an embedded field is non-vault by construction).
-  @vt_sentinel "vt_"
+  # The vault FK-token sentinel rule (`Samen.AI.Chokepoint.sentinel?/1`). `snippet_of/1`
+  # refuses to store any snippet carrying a TOKEN — a belt to the deny-by-default brace (an
+  # embedded field is non-vault by construction) — while a value that merely contains a name
+  # like `evt_archived_at` (an embedded non-vault text field) keeps its snippet.
 
   @doc """
   Embed every DECLARED embeddable field of `record` (a struct of `resource`) and store one
@@ -494,13 +495,15 @@ defmodule Samen.AI.Embeddings do
     :ok
   end
 
-  # A bounded, masking-safe excerpt of the matched field's value (T152). Only a `vt_`-free
-  # binary yields a snippet — a `%Samen.Masked{}`, a `vt_*`-bearing string, or any non-binary
+  # A bounded, masking-safe excerpt of the matched field's value (T152). Only a token-free
+  # binary yields a snippet — a `%Samen.Masked{}`, a token-bearing string, or any non-binary
   # value stores `nil` (never surface a token / masked / non-plaintext shape in a Hit). Since
   # `assert_embeddable/2` already guarantees the field is non-vault, this is the belt to that
-  # brace, not the primary gate. Whitespace is collapsed so the excerpt is single-line-legible.
+  # brace, not the primary gate. The scan is the shared two-sided rule
+  # (`Samen.AI.Chokepoint.sentinel?/1`), so ordinary text mentioning a column name survives.
+  # Whitespace is collapsed so the excerpt is single-line-legible.
   defp snippet_of(text) when is_binary(text) do
-    if String.contains?(text, @vt_sentinel) do
+    if Samen.AI.Chokepoint.sentinel?(text) do
       nil
     else
       text |> String.replace(~r/\s+/u, " ") |> String.trim() |> binary_slice_safe(@snippet_limit)

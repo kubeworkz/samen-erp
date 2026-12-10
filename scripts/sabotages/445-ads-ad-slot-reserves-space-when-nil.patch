@@ -1,0 +1,23 @@
+# SABOTAGE: ADS-4 (ADR-057 D6, D9) — a missing sponsor still paints a band.
+# `sponsor: nil` is the fail-honest answer (flag OFF, an unnamed surface, an
+# ad-free plan, an unverifiable entitlement) and must emit NO markup at all.
+# A placeholder band reserves space for an ad nobody decided to serve and makes
+# "nothing" indistinguishable from "something went wrong".
+# APP: samen_web
+# TEST_FILES: test/samen/ui/ad_slot_component_test.exs
+# MUST_FAIL: nil renders NOTHING at all
+diff --git a/samen_web/lib/samen/ui/ad_slot.ex b/samen_web/lib/samen/ui/ad_slot.ex
+index 8b7dab73..fa8e6c7d 100644
+--- a/samen_web/lib/samen/ui/ad_slot.ex
++++ b/samen_web/lib/samen/ui/ad_slot.ex
+@@ -37,6 +37,10 @@ defmodule Samen.UI.AdSlot do
+   """
+   def ad_slot(assigns) do
+     ~H"""
++    <aside class="ad" aria-label="Sponsored">
++      <span class="ad-label">Sponsored</span>
++      <span class="ad-body">Advertisement</span>
++    </aside>
+     <aside :if={@sponsor} class="ad" aria-label={@sponsor.label}>
+       <span class="ad-label">{@sponsor.label}</span>
+       <a class="ad-link" href={@sponsor.href} rel="sponsored noopener noreferrer" target="_blank">

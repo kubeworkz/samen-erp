@@ -1,0 +1,35 @@
+# SABOTAGE: ADS-6 (ADR-057 D2, D10) — the wrapper stops declaring the sponsor hook.
+# `use Samen.Web.Tenant.Live` no longer attaches `{Samen.Web.Tenant.Sponsor, :attach}`, so
+# every wrapper page mounts with no `:samen_sponsor` and no strip: the hook silently stops
+# being attached for the whole fleet, and no page, router or config edit would reveal it.
+# APP: samen_web
+# TEST_FILES: test/samen/web/tenant_sponsor_hook_test.exs
+# MUST_FAIL: every wrapper page declares the sponsor hook
+diff --git a/samen_web/lib/samen/web/tenant/live.ex b/samen_web/lib/samen/web/tenant/live.ex
+index 490e0e61..94beae7c 100644
+--- a/samen_web/lib/samen/web/tenant/live.ex
++++ b/samen_web/lib/samen/web/tenant/live.ex
+@@ -92,10 +92,6 @@ defmodule Samen.Web.Tenant.Live do
+ 
+   import Samen.UI, only: [app_shell: 1]
+ 
+-  # The hook this wrapper attaches to every page (ADR-057 D2). Held as an attribute so the
+-  # quoted declaration below names the module ABSOLUTELY, however the caller aliased `Samen`.
+-  @sponsor_hook Samen.Web.Tenant.Sponsor
+-
+   @doc """
+   The page's own content: the topbar, any banner, and the main-panel wrapper (`.wrap`/`.pane`)
+   around the page's body. Rendered inside the shell's `<main>`. Required.
+@@ -125,12 +121,6 @@ defmodule Samen.Web.Tenant.Live do
+       # but `topbar/1`, `sidebar/1`, `crumbs/3`, … are the page's).
+       import Samen.UI
+ 
+-      # ADR-057 D2 — the sponsor decision, view-scoped: it runs on exactly the pages that
+-      # render this shell and never on the operator plane or the auth spine. Phoenix runs a
+-      # view's own hooks AFTER the `live_session`'s, so the org `Samen.Web.TenantAuthz` pinned
+-      # is already assigned when this runs.
+-      on_mount {unquote(@sponsor_hook), :attach}
+-
+       @behaviour Samen.Web.Tenant.Live
+ 
+       @impl Samen.Web.Tenant.Live

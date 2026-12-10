@@ -1678,10 +1678,10 @@ defmodule Samen.Web.Router do
   end
 
   @doc """
-  Mount the tenant-plane AI UI KIT (ADR-043 §5.3, T155) — the five reusable AI surfaces
-  (verbs · semantic search · CRM AI · analytics · support draft) — in ONE line. A vertical
-  adopts the whole tenant-facing AI plane at ≈0 authored LOC (the host's only real AI wiring
-  is the provider config from ADR-043 §5.2; INV-5):
+  Mount the AI UI KIT (ADR-043 §5.3, T155) — verbs · semantic search · CRM AI · support draft
+  (plus the ADR-047 agent-run and assistant surfaces) — in ONE line. A vertical adopts the
+  whole tenant-facing AI plane at ≈0 authored LOC (the host's only real AI wiring is the
+  provider config from ADR-043 §5.2; INV-5):
 
       import Samen.Web.Router
 
@@ -1693,7 +1693,10 @@ defmodule Samen.Web.Router do
         }
 
   The macro mounts `GET /<path>` (verbs) + `/<path>/search` + `/<path>/crm` +
-  `/<path>/analytics` + `/<path>/support` under one `live_session`.
+  `/<path>/support` under one `live_session` — plus `/<path>/analytics` on an OPERATOR-plane
+  mount only. The analytics ask-box narrates the cross-tenant aggregate plane and
+  `Samen.AI.Analytics.ask/4`'s T144 gate authorizes a platform/operator caller ONLY, so a
+  tenant-plane kit would carry a route that refuses every question; it is not mounted there.
 
   ## Keyless / fail-honest is signposted by construction
 
@@ -1714,7 +1717,8 @@ defmodule Samen.Web.Router do
     * `:repo`   — REQUIRED. The host's Ecto repo.
     * `:domain` — the host Ash domain (default: `namespace`).
     * `:plane`  — `:tenant` (default) or `:operator` (with `:operator_id`/`:target_org_id`).
-      The analytics surface only returns real answers on an operator/platform plane.
+      The analytics surface is mounted ONLY on the operator plane (T144): on the tenant plane
+      it would refuse every question, so it is absent from the tenant kit's routes and nav.
     * `:path`   — the mount path prefix (default `/ai`); also carried as the `:ai_path` label
       so the in-page tab links resolve.
     * `:labels` — UI copy + the grounding-resource labels above.
@@ -1736,13 +1740,15 @@ defmodule Samen.Web.Router do
 
       labels = Map.put(Keyword.get(opts, :labels) || %{}, :ai_path, path)
 
+      plane = Samen.Web.Router.__plane__(opts)
+
       mount =
         Samen.Web.Mount.new(
           :ai,
           namespace,
           Keyword.fetch!(opts, :repo),
           domain: Keyword.get(opts, :domain, namespace),
-          plane: Samen.Web.Router.__plane__(opts),
+          plane: plane,
           labels: labels
         )
 
@@ -1755,7 +1761,12 @@ defmodule Samen.Web.Router do
       live_session session_name,
         on_mount: [{Samen.Web.TenantAuthz, :require_tenant}],
         session: %{"samen_mount" => Samen.Web.Mount.to_session(mount)} do
-        for {sub_path, module} <- Samen.Web.Router.__routes__(:ai, path) do
+        # T144 (ADR-043 §5.3): the analytics ask-box is authorized for a platform/operator
+        # caller ONLY, so a TENANT-plane kit would mount a route whose every question is
+        # refused `{:error, :unauthorized}` before a row is read. The surface therefore
+        # rides an OPERATOR-plane mount only (`ai_routes_for/2`), and
+        # `Samen.Web.AI.Components.surfaces/1` drops its tab on the same condition.
+        for {sub_path, module} <- Samen.Web.Router.ai_routes_for(path, plane.kind) do
           live(sub_path, module)
         end
       end
@@ -2956,9 +2967,21 @@ defmodule Samen.Web.Router do
     ]
   end
 
-  # T155 (ADR-043 §5.3) — the tenant-plane AI UI kit route table: the five reusable AI
-  # surfaces under one mount. Verbs is the index; the rest hang off sub-paths.
-  def __routes__(:ai, path) do
+  # T155 (ADR-043 §5.3) — the TENANT-plane AI UI kit route table. Verbs is the index; the rest
+  # hang off sub-paths. The analytics ask-box is NOT here: it is operator-plane only (below).
+  def __routes__(:ai, path), do: ai_routes_for(path, :tenant)
+
+  # ADR-043 §5.3 + T144 — the kit's surface set PER PLANE. `/analytics` narrates the
+  # cross-tenant token-blind aggregate plane, and its kernel gate
+  # (`Samen.AI.Analytics.ask/4` → `platform_caller?/1`) authorizes a platform/operator caller
+  # ONLY — every tenant-plane question is refused `{:error, :unauthorized}` before a row is
+  # read. A tenant-plane kit therefore does not mount it (mounting a route that structurally
+  # cannot answer is dead weight, not a feature); an operator-plane kit does. A host that
+  # wants the ask-box behind the tenant chrome mounts its kit with `plane: :operator`, and the
+  # framework's own operator page (`/operator/analytics`, `Samen.Web.Operator.AnalyticsLive`)
+  # carries the verified-operator-principal ask for a host that does not.
+  @doc false
+  def ai_routes_for(path, :operator) do
     [
       {"#{path}", Samen.Web.AI.VerbsLive},
       {"#{path}/search", Samen.Web.AI.SearchLive},
@@ -2981,6 +3004,11 @@ defmodule Samen.Web.Router do
       {"#{path}/assistant/:assistant_id", Samen.Web.AI.AssistantLive},
       {"#{path}/assistant/:assistant_id/:id", Samen.Web.AI.AssistantLive}
     ]
+  end
+
+  def ai_routes_for(path, _plane) do
+    analytics = "#{path}/analytics"
+    Enum.reject(ai_routes_for(path, :operator), &(elem(&1, 0) == analytics))
   end
 
   defp default_path(:crm), do: "/crm"

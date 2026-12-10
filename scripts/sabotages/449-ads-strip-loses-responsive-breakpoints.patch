@@ -1,0 +1,26 @@
+# SABOTAGE: ADS-8 (ADR-057 D3, D9) — the strip loses its measured breakpoints.
+# Without the media rules the band is painted at every width (including the
+# <900px panes D3 says it must not appear in) and never takes its 468x60 /
+# 728x90 size, so the sheet's responsive contract is unenforced.
+# APP: samen_web
+# TEST_FILES: test/samen/ui/responsive_test.exs
+# MUST_FAIL: samen_ui.css ships the ad strip breakpoints and hides it below 900px
+diff --git a/samen_web/priv/static/assets/samen_ui.css b/samen_web/priv/static/assets/samen_ui.css
+index 02f088c5..46897538 100644
+--- a/samen_web/priv/static/assets/samen_ui.css
++++ b/samen_web/priv/static/assets/samen_ui.css
+@@ -1357,14 +1357,3 @@ input[type="text"], input[type="email"], input[type="password"], input[type="num
+ .ad-why { flex-basis: 100%; }
+ .ad-why-body { margin-top: 6px; font-size: 12px; color: var(--muted); max-width: 64ch; line-height: 1.5; }
+ 
+-/* D3's measured band: 468x60 at 900–1079px, 728x90 at >=1080px, and NOTHING below 900px —
+-   the strip is hidden rather than squeezed, so a narrow pane never gets a broken band. */
+-@media (min-width: 900px) and (max-width: 1079px) {
+-  .ad { max-width: 468px; min-height: 60px; }
+-}
+-@media (min-width: 1080px) {
+-  .ad { max-width: 728px; min-height: 90px; }
+-}
+-@media (max-width: 899px) {
+-  .ad { display: none; }
+-}

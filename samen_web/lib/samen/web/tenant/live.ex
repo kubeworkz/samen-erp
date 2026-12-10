@@ -68,6 +68,17 @@ defmodule Samen.Web.Tenant.Live do
   page never observed. The operator plane has its own chrome and its own gate
   (`Samen.Web.Operator.Authz`), so it is out of this wrapper's scope for the same reason.
 
+  ## The sponsor hook — view-scoped, assign-only (ADR-057 D2)
+
+  `use` also declares `on_mount {Samen.Web.Tenant.Sponsor, :attach}`. Because the declaration
+  lives here, every wrapper page and every host page that uses the wrapper carries it with
+  **0 router edits and 0 host edits**, while the operator plane and the pre-actor auth spine —
+  which do not use this module — carry nothing: that exclusion is by construction. The hook
+  decides once per mount leg (never in render — `tenant_shell/2` runs on every diff), only
+  ever assigns `:samen_sponsor`, and `tenant_shell/2` forwards that assign into the shell's
+  `:sponsor` slot. `Samen.Web.TenantAuthz` is untouched: ads are not part of the auth
+  contract.
+
   ## `tenant_sidebar/1` is REQUIRED, with no framework default
 
   A default sidebar is the one thing that must not be defaulted: the framework's generic
@@ -80,6 +91,10 @@ defmodule Samen.Web.Tenant.Live do
   use Phoenix.Component
 
   import Samen.UI, only: [app_shell: 1]
+
+  # The hook this wrapper attaches to every page (ADR-057 D2). Held as an attribute so the
+  # quoted declaration below names the module ABSOLUTELY, however the caller aliased `Samen`.
+  @sponsor_hook Samen.Web.Tenant.Sponsor
 
   @doc """
   The page's own content: the topbar, any banner, and the main-panel wrapper (`.wrap`/`.pane`)
@@ -109,6 +124,12 @@ defmodule Samen.Web.Tenant.Live do
       # The page's callbacks render with the whole kit (`Samen.UI.app_shell/1` is the wrapper's,
       # but `topbar/1`, `sidebar/1`, `crumbs/3`, … are the page's).
       import Samen.UI
+
+      # ADR-057 D2 — the sponsor decision, view-scoped: it runs on exactly the pages that
+      # render this shell and never on the operator plane or the auth spine. Phoenix runs a
+      # view's own hooks AFTER the `live_session`'s, so the org `Samen.Web.TenantAuthz` pinned
+      # is already assigned when this runs.
+      on_mount {unquote(@sponsor_hook), :attach}
 
       @behaviour Samen.Web.Tenant.Live
 
@@ -206,19 +227,34 @@ defmodule Samen.Web.Tenant.Live do
 
     shell(%{
       sidebar_html: module.tenant_sidebar(assigns),
-      page_html: module.tenant_page(assigns)
+      page_html: module.tenant_page(assigns),
+      sponsor_html: strip(assigns[:samen_sponsor])
     })
   end
 
   attr(:sidebar_html, :any, required: true)
   attr(:page_html, :any, required: true)
+  attr(:sponsor_html, :any, default: nil)
 
   defp shell(assigns) do
     ~H"""
     <.app_shell>
       <:sidebar>{@sidebar_html}</:sidebar>
+      <:sponsor>{@sponsor_html || []}</:sponsor>
       {@page_html}
     </.app_shell>
     """
   end
+
+  # The strip (ADR-057 D3/D9) is the kit's `Samen.UI.AdSlot`, rendered as the shell's `:sponsor`
+  # slot — the first child of `<main>`, above the page's own topbar. `nil` renders NOTHING at
+  # all: no reserved box, no placeholder, no layout shift. The markup lives in the component;
+  # the wrapper only hands it the already-validated `%Samen.Ads.Sponsor{}` (every field is
+  # plain text; the link is `https:` or host-relative), never a field of the tenant's — the
+  # decision is handed `{surface, org_id}` and nothing else, so no masked value reaches it.
+  defp strip(nil), do: nil
+
+  defp strip(%Samen.Ads.Sponsor{} = sponsor), do: Samen.UI.ad_slot(%{sponsor: sponsor})
+
+  defp strip(_), do: nil
 end

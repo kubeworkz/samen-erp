@@ -43,7 +43,8 @@ defmodule Samen.AI.Chokepoint do
     3. **Assemble** — `segments ++ resolved-binding-segments ++ re-scrubbed-history`.
     4. **Scrub-refuse** (§3.2 step 3) — the fully-assembled payload is scanned by an
        **allowlist** (`unsafe_segment?/1` = "not provably safe"): a segment egresses ONLY if
-       it is a `vt_`-free binary, a bounded primitive (number / boolean / `nil`), an
+       it is a binary carrying no vault token (the sentinel rule below), a bounded primitive
+       (number / boolean / `nil`), an
        already-sealed `%MaskedPayload{}`, or a list of such. EVERY other shape — a tuple, a
        keyword list, a map, a struct (`%Samen.Masked{}` / `%Ash.ForbiddenField{}`, a
        still-un-rendered record), an atom, a pid — is unsafe BY CONSTRUCTION ⇒
@@ -104,12 +105,29 @@ defmodule Samen.AI.Chokepoint do
 
   @refusal {:error, :pii_egress_refused}
 
-  # The vault FK-token sentinel (`vt_*`; `Samen.Vault.generate_token/0` mints `"vt_" <> 32hex`).
-  # Its presence ANYWHERE in a rendered segment means a raw token bypassed resolution (§3.2
-  # step 3). We refuse on the PREFIX substring, not the anchored `^vt_[0-9a-f]{32}$` form —
-  # the most fail-closed reading: a token embedded mid-string (e.g. a laundered
-  # `"...vt_deadbeef..."`) must also be refused, not just a standalone token.
+  # The vault FK-token sentinel (`vt_*`; `Samen.Vault.generate_token/0` mints
+  # `"vt_" <> 32 lowercase hex`). Its presence in a rendered value means a raw token bypassed
+  # resolution (§3.2 step 3), and both legs below are UNANCHORED scans of the whole string, so
+  # a laundered token embedded mid-string (`"...vt_<32hex>..."`, `"contact_token=vt_<32hex>"`)
+  # is refused exactly like a standalone one:
+  #
+  #   * `@vt_token_shape` — the MINTED token shape anywhere in the string. This is what no
+  #     amount of neighbouring word characters can hide (`"xvt_<32hex>"` still refuses);
+  #   * `@vt_boundary` — the bare `vt_` sentinel standing at a TOKEN boundary (string start, or
+  #     after anything that is not an identifier character), the "this is a token, not a name"
+  #     reading that also catches a TRUNCATED/partial token and a token-like literal
+  #     (`"vt_aaa…"`).
+  #
+  # The bare three-character prefix ALONE is deliberately NOT the test: a schema/column NAME can
+  # legitimately carry those bytes without being a token — samenerp's calendar table has `evt_*`
+  # columns (`evt_archived_at`, `evt_attendees`, …), and the D9 runtime catalog grounds every
+  # completion with every table's column names, so the prefix-only scan refused EVERY completion
+  # on that host with `:pii_egress_refused`. Here `vt_` sits INSIDE an identifier (`e` + `vt_`),
+  # which is name data, not a vault token; `%Samen.AI.Catalog` remains the only producer of those
+  # names, and a real token in the same field still refuses on the SHAPE leg above.
   @vt_sentinel "vt_"
+  @vt_token_shape Regex.compile!(@vt_sentinel <> "[0-9a-f]{32}")
+  @vt_boundary Regex.compile!("(?:^|[^A-Za-z0-9_])" <> @vt_sentinel)
 
   @mask Samen.Masked.mask()
 
@@ -423,7 +441,7 @@ defmodule Samen.AI.Chokepoint do
   # `%Ash.ForbiddenField{}`, an un-rendered record, a composite vault value), atom, pid, ref,
   # fun — is NOT provably safe and therefore refuses. Rendering is the assembler's job; an
   # un-rendered shape at the scrub is exactly the "binding that bypassed step 1" case.
-  defp safe_segment?(seg) when is_binary(seg), do: not String.contains?(seg, @vt_sentinel)
+  defp safe_segment?(seg) when is_binary(seg), do: not sentinel?(seg)
   defp safe_segment?(seg) when is_number(seg) or is_boolean(seg) or is_nil(seg), do: true
   defp safe_segment?(%MaskedPayload{}), do: true
 
@@ -436,8 +454,31 @@ defmodule Samen.AI.Chokepoint do
   # A charlist's ELEMENTS are all safe integers, but its rendering can carry the sentinel
   # (`~c"vt_dead…"`), so scan the rendering too.
   defp charlist_sentinel?(seg) do
-    List.ascii_printable?(seg) and String.contains?(List.to_string(seg), @vt_sentinel)
+    List.ascii_printable?(seg) and sentinel?(List.to_string(seg))
   end
+
+  @doc """
+  THE `vt_` vault-token sentinel rule — ONE rule, shared by every AI-plane scrub.
+
+  True when `text` carries a minted vault token (the `vt_` + 32-hex shape, ANYWHERE in the
+  string) or a bare `vt_` standing at a token boundary (string start, or after a character
+  that is not an identifier character). False for a `vt_` that sits INSIDE an identifier — a
+  schema/column NAME such as samenerp's `evt_archived_at` is name data, never a vault id.
+
+  Called by this chokepoint (`safe_segment?/1`, `charlist_sentinel?/1`, `safe_metadata?/1`)
+  and by every OTHER AI-plane scrub that has to tell a token from a name: `Samen.AI.Agent`'s
+  tool-arg gate (`refuse_vt_args/1`), `Samen.AI.Agent.ToolResult`'s scalar/key renderer,
+  `Samen.AI.Agent.Hooks.bounded_reason/1` and `Samen.AI.Embeddings`' snippet. Keeping all
+  five on ONE implementation is the point: a per-module `String.contains?(text, "vt_")` reads
+  a catalog `column_name` (`evt_*`) as a token and silently refuses or elides legitimate
+  content — a false positive on availability that no security property ever wanted.
+  """
+  @spec sentinel?(term()) :: boolean()
+  def sentinel?(text) when is_binary(text) do
+    Regex.match?(@vt_token_shape, text) or Regex.match?(@vt_boundary, text)
+  end
+
+  def sentinel?(_text), do: false
 
   # --- grounding/meta scrub (ADR-043 §3.1 EG1 "grounding" / §3.2 step 3, T65-F8 close) ---
   #
@@ -535,7 +576,7 @@ defmodule Samen.AI.Chokepoint do
   # is allowed here (grounding's contractual shape), scanned on its RENDERED name for the
   # sentinel — the same fail-closed reading `charlist_sentinel?/1` applies to a charlist.
   defp safe_metadata?(seg) when is_atom(seg) do
-    not (seg |> Atom.to_string() |> String.contains?(@vt_sentinel))
+    not sentinel?(Atom.to_string(seg))
   rescue
     _ -> false
   end

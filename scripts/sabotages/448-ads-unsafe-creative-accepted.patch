@@ -1,0 +1,30 @@
+# SABOTAGE: ADS-7 (ADR-057 D10, D9) — the creative-safety check stops checking.
+# `plain_text?/1` always answers true, so a creative carrying `<script`, `<iframe`
+# or an `onclick` handler is accepted and rendered — exactly the asset the config
+# gate exists to keep out of the page.
+# APP: samen_core
+# TEST_FILES: test/ads_sponsor_test.exs
+# MUST_FAIL: carrying markup is refused
+diff --git a/samen_core/lib/samen/ads/sponsor.ex b/samen_core/lib/samen/ads/sponsor.ex
+index 90d8a401..a193c062 100644
+--- a/samen_core/lib/samen/ads/sponsor.ex
++++ b/samen_core/lib/samen/ads/sponsor.ex
+@@ -44,8 +44,6 @@ defmodule Samen.Ads.Sponsor do
+           label: String.t()
+         }
+ 
+-  @forbidden_markup ["<script", "<iframe", "onclick", "javascript:"]
+-
+   @doc """
+   Build the sponsor for `surface` from one config entry, or refuse it.
+ 
+@@ -123,8 +121,5 @@ defmodule Samen.Ads.Sponsor do
+     end
+   end
+ 
+-  defp plain_text?(value) do
+-    downcased = String.downcase(value)
+-    not Enum.any?(@forbidden_markup, &String.contains?(downcased, &1))
+-  end
++  defp plain_text?(_value), do: true
+ end

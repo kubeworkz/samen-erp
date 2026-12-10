@@ -15,6 +15,15 @@ defmodule Samen.UI.Shell do
   The two-pane app shell: a `:sidebar` slot on the left, the default inner block
   (the `<main>`) on the right. Mirrors `.app > .side + .main` from the mockups.
 
+  ## The sponsor slot (ADR-057 D1)
+
+  `:sponsor` is **optional** and renders as the first child of `<main>`, above the page's own
+  topbar — the one position this component owns (the `.head` row inside `<main>` is
+  page-owned, so "after the title" is not reachable from the shell). It is filled only by
+  `Samen.Web.Tenant.Live.tenant_shell/2` from the `:samen_sponsor` assign decided once at
+  mount, so **no page places a unit itself** and every vertical inherits the same placement.
+  An empty slot emits nothing at all: no reserved box, no placeholder, no layout shift.
+
   ## Responsive drawer (WS-E E6.1, ADR-030 — CSS-only affordance)
 
   The shell carries a hidden checkbox (`#samen-nav-toggle`) plus a hamburger
@@ -26,6 +35,7 @@ defmodule Samen.UI.Shell do
   so the grid still sees exactly `.side` + `.main` as its two items. Purely
   layout — it renders no field values, so it has no masking surface.
   """
+  slot :sponsor
   slot :sidebar, required: true
   slot :inner_block, required: true
 
@@ -41,6 +51,7 @@ defmodule Samen.UI.Shell do
       {render_slot(@sidebar)}
       <label for="samen-nav-toggle" class="nav-scrim" aria-hidden="true"></label>
       <main class="main">
+        {render_slot(@sponsor)}
         {render_slot(@inner_block)}
       </main>
     </div>

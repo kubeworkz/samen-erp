@@ -287,6 +287,107 @@ defmodule Samen.AI.AiPromptMaskingRedTeamTest do
   end
 
   # --------------------------------------------------------------------------------------
+  # Identifier collision — a `vt_` INSIDE a name is not a vault token (samenerp's `evt_*`)
+  #
+  # The D9 runtime catalog (`Samen.AI.Catalog.grounding/2`) grounds EVERY completion with every
+  # registered table's COLUMN NAMES. samenerp's calendar table is `evt_event` with `evt_*`
+  # columns, so the literal bytes `e` + `vt_` are ordinary schema data — but a prefix-only
+  # sentinel scan reads `evt_archived_at` as a raw vault token and refuses the completion with
+  # `{:error, :pii_egress_refused}`. That is a false POSITIVE on the availability side: the
+  # host could not complete at all. These legs pin the TWO-SIDED rule — names seal, tokens
+  # (whole, embedded anywhere, or truncated at a token boundary) still refuse — so neither
+  # direction can regress silently. Sabotage 457 puts the bare-prefix scan back and the first
+  # test below flips.
+
+  describe "identifier collision — a vt_ inside a schema NAME is not a vault token" do
+    test "a catalog grounding carrying real `evt_*` column names SEALS (no false refusal)" do
+      grounding = %{
+        schema: %{
+          "tables" => [
+            %{
+              "table_name" => "evt_event",
+              "resource" => "Samenerp.Calendar.Event",
+              "fields" => [
+                %{
+                  "column_name" => "evt_archived_at",
+                  "logical_name" => "archived_at",
+                  "type" => "utc_datetime_usec",
+                  "pii" => false
+                },
+                %{
+                  "column_name" => "evt_attendees",
+                  "logical_name" => "attendees",
+                  "type" => "text",
+                  "pii" => true
+                }
+              ]
+            }
+          ]
+        }
+      }
+
+      assert {:ok, %Completion{}} =
+               Chokepoint.complete(Provider.Fake, %{}, :complete, ["ok"],
+                 grounding: grounding,
+                 meta: %{table: :evt_event}
+               )
+
+      assert [{:complete, payload}] = Provider.Fake.sent_payloads()
+      assert payload.grounding == grounding
+    end
+
+    test "a real token SHAPE still refuses anywhere in the string, even glued to a word char" do
+      for carrying <- [@vt_token, "id=" <> @vt_token, "x" <> @vt_token] do
+        assert Chokepoint.complete(Provider.Fake, %{}, :complete, ["ok"],
+                 grounding: %{"column_name" => carrying}
+               ) == {:error, :pii_egress_refused},
+               "a minted token shape must refuse: #{inspect(carrying)}"
+      end
+
+      assert Provider.Fake.sent_payloads() == []
+    end
+
+    test "a `vt_` sentinel at a token boundary still refuses (start, after punctuation)" do
+      for carrying <- ["vt_aaa…", "vt_deadbeef", "contact_token=vt_deadbeef", "…vt_deadbeef…"] do
+        assert Chokepoint.complete(Provider.Fake, %{}, :complete, ["ok"],
+                 grounding: %{"column_name" => carrying}
+               ) == {:error, :pii_egress_refused},
+               "a boundary sentinel must refuse: #{inspect(carrying)}"
+      end
+
+      assert Provider.Fake.sent_payloads() == []
+    end
+
+    test "the rule is ONE implementation: every AI-plane scrub tells a name from a token" do
+      # The predicate `Samen.AI.Chokepoint.sentinel?/1` exposes, and the four other AI-plane
+      # scrubs call — so a per-module `String.contains?(text, "vt_")` cannot creep back in and
+      # start refusing/dropping legitimate schema names.
+      token = @vt_token
+
+      for name <- ["evt_archived_at", "evt_attendees", "x_vt_id", "archived_at"] do
+        refute Chokepoint.sentinel?(name), "#{inspect(name)} is a NAME, not a vault token"
+      end
+
+      for carrying <- [token, "id=" <> token, "x" <> token, "vt_deadbeef", "…vt_deadbeef…"] do
+        assert Chokepoint.sentinel?(carrying), "#{inspect(carrying)} carries a vault token"
+      end
+
+      # Hooks: a reason that NAMES a column stays a bounded reason; a token still degrades.
+      assert Samen.AI.Agent.Hooks.bounded_reason("column evt_archived_at is gone") ==
+               "column evt_archived_at is gone"
+
+      assert Samen.AI.Agent.Hooks.bounded_reason("blocked: " <> token) == "unbounded"
+
+      # ToolResult: the same, on the scalar AND key sides of a rendered result.
+      assert Samen.AI.Agent.ToolResult.render({:ok, %{note: "evt_archived_at"}}, []) ==
+               ["note: evt_archived_at"]
+
+      assert Samen.AI.Agent.ToolResult.render({:ok, %{note: token}}, []) ==
+               ["note: [unrenderable:note]"]
+    end
+  end
+
+  # --------------------------------------------------------------------------------------
   # EG2 — tool args + tool-result re-entry (ADR-043 §3.1 EG2), the SHAPE-blind leak class.
   # EG2 is where an assembler hands the chokepoint STRUCTURED values (arg tuples, keyword
   # arg lists, JSON-ish maps) rather than rendered strings — the shapes a blocklist scrub

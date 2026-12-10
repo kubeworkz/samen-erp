@@ -76,15 +76,27 @@ defmodule Samen.Web.AI.Components do
     ]
   end
 
-  @doc "The AI-kit sidebar nav (the five surfaces) — the sidebar inner block for every AI page."
+  @doc """
+  The AI kit surfaces MOUNTED on this plane's kit, in nav order: `{kind, label, sub_path}`.
+
+  `:analytics` is operator-plane only — `Samen.AI.Analytics.ask/4`'s T144 gate authorizes a
+  platform/operator caller and refuses every tenant-plane question before a row is read, so a
+  TENANT-plane kit neither mounts the route (`Samen.Web.Router.ai_routes_for/2`) nor offers
+  the tab. Listing it would be a dead link, not a surface.
+  """
+  def surfaces(%Samen.Web.Mount{plane: %{kind: :operator}}), do: surfaces()
+  def surfaces(_), do: Enum.reject(surfaces(), fn {kind, _, _} -> kind == :analytics end)
+
+  @doc "The AI-kit sidebar nav (this plane's surfaces) — the sidebar inner block for every AI page."
   attr :active, :atom, required: true
   attr :base, :string, default: "/ai"
+  attr :mount, :any, default: nil, doc: "the page's mount (plane decides whether analytics is offered)"
 
   def ai_sidebar_nav(assigns) do
     ~H"""
     <.nav_group label="AI">
       <.nav_item
-        :for={{kind, label, sub} <- Samen.Web.AI.Components.surfaces()}
+        :for={{kind, label, sub} <- Samen.Web.AI.Components.surfaces(@mount)}
         href={@base <> sub}
         label={label}
         active={@active == kind}
@@ -96,12 +108,13 @@ defmodule Samen.Web.AI.Components do
   @doc "The AI-kit tab bar (the five surfaces). `active` is the current surface kind atom."
   attr :active, :atom, required: true
   attr :base, :string, default: "/ai"
+  attr :mount, :any, default: nil, doc: "the page's mount (plane decides whether analytics is offered)"
 
   def ai_tabs(assigns) do
     ~H"""
     <div class="tabs" id="ai-kit-tabs">
       <a
-        :for={{kind, label, sub} <- Samen.Web.AI.Components.surfaces()}
+        :for={{kind, label, sub} <- Samen.Web.AI.Components.surfaces(@mount)}
         href={@base <> sub}
         class={@active == kind && "on"}
         id={"ai-tab-#{kind}"}

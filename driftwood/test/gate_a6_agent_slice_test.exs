@@ -194,9 +194,14 @@ defmodule Driftwood.GateA6AgentSliceTest do
     test "the ONE samen_ai_routes call mounts all tenant AI surfaces INCLUDING the agent pair and assistant" do
       routes = Map.new(DriftwoodWeb.Router.__routes__(), &{&1.path, &1})
 
-      for path <- ["/ai", "/ai/search", "/ai/crm", "/ai/analytics", "/ai/support"] do
+      for path <- ["/ai", "/ai/search", "/ai/crm", "/ai/support"] do
         assert Map.has_key?(routes, path), "expected #{path} from samen_ai_routes/3"
       end
+
+      # T144 — the analytics ask-box is operator-plane only. A tenant-plane kit must NOT
+      # mount a route whose every question its kernel gate refuses before a row is read.
+      refute Map.has_key?(routes, "/ai/analytics"),
+             "a tenant-plane AI kit must not mount the operator-only analytics ask-box"
 
       # THE A6 pair — inherited, not authored.
       assert elem(routes["/ai/agents"].metadata.phoenix_live_view, 0) == Samen.Web.AI.AgentLive
@@ -219,8 +224,10 @@ defmodule Driftwood.GateA6AgentSliceTest do
       ai_routes =
         Enum.filter(DriftwoodWeb.Router.__routes__(), &String.starts_with?(&1.path, "/ai"))
 
-      # Non-vacuity: there ARE ten of them (five kit surfaces + the A6 agent pair + three assistant routes).
-      assert length(ai_routes) == 10
+      # Non-vacuity: there ARE nine of them (four tenant kit surfaces — verbs, search, CRM,
+      # support; `/ai/analytics` is operator-plane only under T144 — + the A6 agent pair +
+      # three assistant routes).
+      assert length(ai_routes) == 9
 
       for route <- ai_routes do
         {_view, _action, _opts, live_session} = route.metadata.phoenix_live_view

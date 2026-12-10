@@ -720,6 +720,35 @@ defmodule Samen.AI.AgentToolsTest do
       assert_masked_only_payloads!()
     end
 
+    test "an arg NAMING a catalog column (`evt_archived_at`) is not a token — and a real token still is" do
+      # The model reads catalog column NAMES in its grounding (samenerp's calendar table is
+      # `evt_*`), so a query that echoes one is a legitimate arg. The `vt_` arg gate must tell
+      # the two apart — the same two-sided rule as `Samen.AI.Chokepoint.sentinel?/1`.
+      s = new_scope()
+
+      script([
+        {:tool_call, "search_records", %{"query" => "evt_archived_at"}},
+        {:final, "searched the column name"}
+      ])
+
+      assert {:ok, %{run: run}} = run_scripted(Reader, s, "which column holds the archive date?")
+
+      assert [%{tool_kind: "search_records", error_kind: nil}, _] = turn_rows(run),
+             "a schema NAME in an arg must reach the action, not be refused as a token"
+
+      # Negative control: the SAME field carrying a real token is still refused at the gate.
+      script([
+        {:tool_call, "search_records", %{"query" => @vt_token}},
+        {:final, "declined the token"}
+      ])
+
+      assert {:ok, %{run: run}} = run_scripted(Reader, new_scope(), "goal")
+
+      assert [%{tool_kind: "search_records", error_kind: "invalid_args"}, _] = turn_rows(run)
+
+      assert_no_text_at_rest!(run, [@vt_token])
+    end
+
     test "an org-less actor cannot search (fail-closed :no_org at the action layer)" do
       mod = Action.module_for("search_records")
 

@@ -1,0 +1,22 @@
+# SABOTAGE: T144 / ADR-043 §5.3 — makes `Samen.Web.Router.ai_routes_for/2` return the
+# OPERATOR surface set for EVERY plane, so `samen_ai_routes/3` mounts `/<path>/analytics`
+# into a TENANT-plane kit again. The kernel gate is untouched (`Samen.AI.Analytics.ask/4`
+# still refuses a tenant caller `{:error, :unauthorized}` before any row is read); this
+# patch only reintroduces the route that structurally can never answer on that plane —
+# the dead surface the plane split removed. Reverts byte-exact.
+# APP: samen_web
+# TEST_FILES: test/samen/web/ai/ai_analytics_plane_test.exs
+# MUST_FAIL: a tenant-plane kit does not mount the operator-only T144 analytics route
+# MUST_FAIL: __routes__(:ai, path) is the tenant table and carries no analytics route
+--- a/samen_web/lib/samen/web/router.ex
++++ b/samen_web/lib/samen/web/router.ex
+@@ -3007,8 +3007,7 @@
+   end
+ 
+   def ai_routes_for(path, _plane) do
+-    analytics = "#{path}/analytics"
+-    Enum.reject(ai_routes_for(path, :operator), &(elem(&1, 0) == analytics))
++    ai_routes_for(path, :operator)
+   end
+ 
+   defp default_path(:crm), do: "/crm"

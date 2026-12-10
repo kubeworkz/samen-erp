@@ -524,14 +524,20 @@ defmodule SamenerpWeb.Router do
     )
 
     # 1n. Phase 7 — the framework AI plane (ADR-043 §5.3 / ADR-047 A6), the LAST
-    #     unmounted module group. ONE macro call mounts all NINE tenant AI surfaces
-    #     over this host's materialized `Samenerp.Crm` mount + the AI domain tables
-    #     from migration 20261007120000:
+    #     unmounted module group. ONE macro call mounts the tenant AI surfaces over
+    #     this host's materialized `Samenerp.Crm` mount + the AI domain tables from
+    #     migration 20261007120000:
     #
     #       * `/ai` — the verbs; `/ai/search` — semantic search; `/ai/crm` — the CRM
-    #         ask surface; `/ai/analytics` — the aggregate ask-box; `/ai/support` —
-    #         the support-reply draft (persisted via the `ai_support_reply` approval
-    #         kind registered in config);
+    #         ask surface; `/ai/support` — the support-reply draft (persisted via the
+    #         `ai_support_reply` approval kind registered in config);
+    #
+    #     NO `/ai/analytics`: the ask-box narrates the cross-tenant aggregate plane and
+    #     `Samen.AI.Analytics.ask/4`'s T144 gate authorizes a platform/operator caller
+    #     ONLY, so a tenant-plane kit would mount a route that refuses every question.
+    #     This host does not mount the kit operator-plane either; its one real ask-box
+    #     is the framework operator page (`/operator/analytics`), wired below by the
+    #     `:analytics_ask_resource` label.
     #       * `/ai/agents` + `/ai/agents/:id` — the ADR-047 A5 agent runs (list, run
     #         detail with the bounded turn log + the 🔒 vaulted transcript resolved on
     #         the caller's plane, cancel, and the approve/reject decision card for a
@@ -544,17 +550,13 @@ defmodule SamenerpWeb.Router do
     #     Every surface is fail-honest by construction: with no provider configured
     #     (this host wires none — secrets live in runtime config, never the repo) each
     #     renders `Samen.AI.configuration_hint/0` and the SIMULATED badge rather than a
-    #     fabricated answer. The `ai_*` labels are the GROUNDING seams the kit reads
-    #     (the `flags_namespace`/`:kb_namespace` pattern): the CRM surface grounds on
-    #     this host's Company resource, the analytics ask-box on its token-blind
-    #     aggregate projection.
+    #     fabricated answer. The `ai_crm_resource` label is the GROUNDING seam the CRM
+    #     surface reads (the `flags_namespace`/`:kb_namespace` pattern): this host's
+    #     Company resource. There is no `ai_aggregate_resource` because there is no
+    #     `/ai/analytics` route to read it (see above).
     samen_ai_routes(:ai, Samenerp.Crm,
       repo: Samenerp.Repo,
-      labels:
-        Map.merge(@current_org_labels, %{
-          ai_crm_resource: Samenerp.Crm.Company,
-          ai_aggregate_resource: Samenerp.Aggregate.RecordCountBySegment
-        })
+      labels: Map.put(@current_org_labels, :ai_crm_resource, Samenerp.Crm.Company)
     )
 
     # 2. Notifications (WS-A A4/A5) — the framework inbox (+ /notifications/settings),
@@ -665,7 +667,13 @@ defmodule SamenerpWeb.Router do
         operator_authority: {Samenerp.OperatorAuthz, :resolve_role, [:samenerp]},
         # WS-B B6 — the FlagAdminLive namespace seam: the Primitives mount whose
         # FeatureFlag rows the platform flag admin manages.
-        flags_namespace: Samenerp.Primitives
+        flags_namespace: Samenerp.Primitives,
+        # T149 B2b — the aggregate-plane projection `/operator/analytics`'s "ask" box
+        # narrates (the T144 operator caller is authorized for that cross-tenant read).
+        # This is where the ONE working analytics ask-box on this host lives, now that
+        # the tenant AI kit no longer mounts `/ai/analytics` (a tenant-plane kit cannot
+        # answer it by construction).
+        analytics_ask_resource: Samenerp.Aggregate.RecordCountBySegment
       }
     )
   end

@@ -53,6 +53,7 @@ defmodule Samen.UI do
   call-site churn. The families:
 
     * `Samen.UI.Shell`    — `app_shell/1`, `button/1`
+    * `Samen.UI.AdSlot`   — `ad_slot/1` (the sponsored strip, ADR-057 D3/D9)
     * `Samen.UI.Nav`      — `sidebar/1`, `nav_group/1`, `nav_item/1`, `module_nav/1`,
       `topbar/1`, `tabs/1`, `tab/1`
     * `Samen.UI.Table`    — `data_table/1`, `list_view/1`, `sort_header/1`
@@ -73,7 +74,10 @@ defmodule Samen.UI do
 
   ## Component index
 
-    * `app_shell/1`      — the sidebar + main two-pane grid (slots: `:sidebar`, inner)
+    * `app_shell/1`      — the sidebar + main two-pane grid (slots: `:sidebar`, `:sponsor`,
+      inner)
+    * `ad_slot/1`        — the sponsored strip the shell's `:sponsor` slot renders; `nil`
+      emits nothing at all (ADR-057 D9)
     * `sidebar/1`        — the sidebar container (workspace header + nav + footer slots)
     * `nav_group/1`      — a labelled group of nav items (`:label` + inner `nav_item`s)
     * `nav_item/1`       — one sidebar link (icon slot, `:active`, optional `:count`/`:dot`)
@@ -132,6 +136,9 @@ defmodule Samen.UI do
   # Shell
   defdelegate app_shell(assigns), to: Samen.UI.Shell
   defdelegate button(assigns), to: Samen.UI.Shell
+
+  # AdSlot (the sponsored strip — ADR-057 D3/D9)
+  defdelegate ad_slot(assigns), to: Samen.UI.AdSlot
 
   # Nav
   defdelegate sidebar(assigns), to: Samen.UI.Nav

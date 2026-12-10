@@ -1,0 +1,24 @@
+# SABOTAGE: ADS-5 (ADR-057 D10) — selection stops being surface-only. `pick/2`
+# grows a third argument for a tenant attribute and reads it, which is exactly the
+# shape that turns "no targeting API" into "a targeting API nobody reviewed".
+# APP: samen_core
+# TEST_FILES: test/ads_test.exs
+# MUST_FAIL: pick/2 is arity 2
+diff --git a/samen_core/lib/samen/ads.ex b/samen_core/lib/samen/ads.ex
+index b05f7e75..961764d6 100644
+--- a/samen_core/lib/samen/ads.ex
++++ b/samen_core/lib/samen/ads.ex
+@@ -138,8 +138,11 @@ defmodule Samen.Ads do
+   nothing, so a new page cannot opt itself in. A configured entry missing a
+   required field is refused rather than half-rendered.
+   """
+-  @spec pick(module() | term(), String.t() | nil) :: Sponsor.t() | nil
+-  def pick(surface, _org_id) do
++  @spec pick(module() | term(), String.t() | nil, keyword()) :: Sponsor.t() | nil
++  def pick(surface, _org_id, opts \\ []) do
++    # The richer selection input ADS-5 is about: a tenant attribute on the path.
++    _tenant_plan = Keyword.get(opts, :plan)
++
+     case configured_sponsor(surface) do
+       %Sponsor{} = sponsor -> sponsor
+       attrs when is_map(attrs) or is_list(attrs) -> build(surface, attrs)

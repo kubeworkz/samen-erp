@@ -1,0 +1,21 @@
+# SABOTAGE: ADS-1 (ADR-057 D10) — the kill switch stops being a switch. Any
+# decision the flag engine returns is read as ON, including the fail-safe
+# `on: false` decision an OFF flag, an unknown flag and a cache error all produce.
+# Every host would serve sponsors while the flag is OFF.
+# APP: samen_core
+# TEST_FILES: test/ads_test.exs
+# MUST_FAIL: flag OFF serves nothing
+diff --git a/samen_core/lib/samen/ads.ex b/samen_core/lib/samen/ads.ex
+index b05f7e75..92b4512b 100644
+--- a/samen_core/lib/samen/ads.ex
++++ b/samen_core/lib/samen/ads.ex
+@@ -157,8 +157,7 @@ defmodule Samen.Ads do
+ 
+   defp flag_on?(org_id) do
+     case Samen.FeatureFlags.evaluate(@flag, %{org_id: org_id}) do
+-      %Samen.FeatureFlags.Decision{on: true} -> {:ok, true}
+-      %Samen.FeatureFlags.Decision{} -> {:ok, false}
++      %Samen.FeatureFlags.Decision{} -> {:ok, true}
+       _ -> {:error, :flag_engine_error}
+     end
+   rescue

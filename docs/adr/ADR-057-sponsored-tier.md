@@ -1,11 +1,17 @@
 # ADR-057 — The sponsored tier: one shell slot decided at mount, one strip, and a flag that
 # starts OFF
 
-- **Status:** **PROPOSED (2026-12-02) — design only.** No code authored, no flag row created, no
-  migration, no abbrev row reserved, no host configured, no sponsor signed. The record is filed
-  ahead of the build on the ADR-052/053/056 precedent. **§2 (the honest assessment) is the
-  ratification test**: if it fails, this record is superseded rather than built, and nothing below
-  needs to be revisited to reach that answer.
+- **Status:** **ACCEPTED (2026-12-02); BUILT DARK (2026-12-03).** The mechanism is built (`Samen.Ads`,
+  `Samen.UI.AdSlot`, and the mount hook the tenant wrapper attaches — steps 1–7, gates `442–451`)
+  and it **serves nothing anywhere**: no flag row exists on any host, no sponsor is signed, no host
+  names a surface, and the library's own `config/config.exs` ships the empty permit-list with no
+  entitlement resource — so every tenant page renders exactly as it did before this record. The
+  §"Dark launch" section records the two operator acts that light it up, the gate that proves it is
+  dark (`Samen.Web.AdsDarkLaunchTest`, refuted by `451`), and what the switch does **not** do.
+  Nothing is measured (D11) and nothing is billable. **§1 (the honest assessment) remains the
+  ratification test**: the build does not ratify the idea, and turning it on is the act that does.
+  (Filed 2026-12-02 as design-only on the ADR-052/053/056 precedent; this status line supersedes
+  that, not a new record.)
 - **Date:** 2026-12-02
 - **Deciders:** the operator (asked for the design; then asked for it to be pressure-tested and cut
   down to the smallest workable shape). No decision here is ratified.
@@ -315,12 +321,13 @@ returning `true` while the flag is OFF; `enabled?/2` returning `true` for an `:a
 sponsor is `nil`; `pick/2` gaining a third argument that reads a tenant attribute; and the wrapper's
 `__using__` dropping the `on_mount` declaration.
 
-Each further gate ships its own twin as well, so **nine** patches (`442–450`) back the whole design:
+Each further gate ships its own twin as well, so **ten** patches (`442–451`) back the whole design:
 `448` accepts a creative carrying `<script`, `<iframe` or an `http` URL (the config-safety test),
-`449` drops the strip's `@media` breakpoints (the CSS assertions in `responsive_test.exs`), and
-`450` hands the decision a resolved field instead of `{surface, org_id}` (the masking trio's red
-path). Six refute the sweep; three refute the gates the sweep does not cover. A gate without a twin
-is not a gate.
+`449` drops the strip's `@media` breakpoints (the CSS assertions in `responsive_test.exs`), `450`
+hands the decision a resolved field instead of `{surface, org_id}` (the masking trio's red path),
+and `451` names a sponsor in the **shipped** `config/config.exs`, so the library a host inherits can
+serve (the dark-launch gate). Six refute the sweep; four refute the gates the sweep does not cover.
+A gate without a twin is not a gate.
 
 The masking trio runs on the strip's first consuming surface — a **CRM contacts** page, not Billing,
 because money surfaces are ad-free and therefore cannot be the ad surface. The red path asserts on
@@ -385,6 +392,39 @@ CSS, or a single vertical.
    `app_shell/1`, present in every deployment that renders that shell. A host that wants it
    physically absent edits its own fork's shell; the enterprise answer is the ad-free structure, not
    a deleted slot.
+
+## Dark launch (step 7)
+
+The build ends with the mechanism **present and inert**, which is a state that has to be provable
+rather than promised. Three things make it dark, and none of them is a code path:
+
+1. **No flag row.** `ads.server_enabled` is an ADR-020 flag row; its absence is what means OFF
+   (`Samen.FeatureFlags.evaluate/2` answers `off` for an unknown flag and for a cache error), so
+   no host should create the row as part of a deploy. Nothing is seeded and no migration exists.
+2. **No named surface.** The library's `config/config.exs` ships `sponsors: %{}`, and only a
+   surface named there may serve — a host opts in one surface with one config entry.
+3. **No entitlement resource.** `entitlement: nil` means ad-free cannot be *proven*, and D6 makes
+   the unverifiable answer OFF. A host that wants the strip wires its own Billing `Entitlement`
+   resource (or a `check: fn org_id, :ad_free -> ... end`) at the same time it names a surface.
+
+The gate is `samen_web/test/samen/web/ads_dark_launch_test.exs`. It reads the **shipped**
+`config/config.exs` — not `Application.get_env/2`, because `config/test.exs` names a surface and a
+creative so the other five ads gates have something to serve — evaluates that declaration, and
+asserts (a) the permit-list is empty and the entitlement is `nil`, and (b) with that declaration
+applied, a decision whose flag is **ON** still serves nothing on the CRM surface. `451 / ADS-10`
+refutes it by naming a sponsor in the shipped config; a flipped flag alone cannot make it pass,
+which is the property that matters.
+
+**Switching it on** is therefore two deliberate operator acts, in this order, on the host that
+wants it: name exactly one surface (and its entitlement source) in that host's config, then create
+`ads.server_enabled` for the orgs/tiers that should see it. **Switching it off** is the flag row
+turned off — a data change, not a deploy, and it can precede the sponsor entry's removal. Neither
+act measures anything, and neither creates a revenue mechanism: the unit is one fixed creative per
+surface, changed by deploy (D11).
+
+**What the dark launch deliberately does not prove:** that a sponsor is signed (§1(a)), that the
+CPMs work (§1(b)), or that anyone will look at the strip. Those are business facts, not gates, and
+this record's recommendation stands on them.
 
 ## References
 
