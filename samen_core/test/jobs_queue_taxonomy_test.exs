@@ -26,6 +26,11 @@ defmodule Samen.Jobs.QueueTaxonomyTest do
   # Queue taxonomy shape
   # -----------------------------------------------------------------------
 
+  # This test walks the whole app tree (~1,350 `Code.ensure_loaded?/1` calls) to discover
+  # the queues workers enqueue to. Bounded work, but the cold walk has blown the 60s default
+  # on a loaded machine — where the timeout measured load, not the taxonomy. 180s is a ceiling
+  # for a slow machine, never a weaker assertion.
+  @tag timeout: 180_000
   test "default_queue_config/0 covers every queue a shipped worker enqueues to" do
     names = Keyword.keys(Jobs.default_queue_config())
 

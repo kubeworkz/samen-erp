@@ -82,11 +82,49 @@ defmodule Samen.Jobs.QueueParity do
   ## Options
 
     * `:apps` — the OTP applications to scan (default: `samen_apps/0`)
+    * `:cache` — read the per-BEAM memo of a previous walk (default `true`); `false`
+      forces a fresh walk. See `cached_walk/1`.
   """
   @spec discover(keyword()) :: %{atom() => [module()]}
   def discover(opts \\ []) do
     apps = Keyword.get_lazy(opts, :apps, &samen_apps/0)
 
+    if Keyword.get(opts, :cache, true) do
+      cached_walk(apps)
+    else
+      walk(apps)
+    end
+  end
+
+  # A walk of this app tree is EXPENSIVE and idempotent, so it runs once per BEAM.
+  #
+  # `Application.spec(app, :modules)` is ~1,350 modules for samen_core alone, and
+  # `Code.ensure_loaded?/1` has to LOAD every one of them the first time round: measured
+  # 4.0s cold, then 0-2ms while they stay loaded. Under the full parallel suite the code
+  # server is contended and one cold walk has repeatedly blown ExUnit's 60s per-test
+  # limit — a timeout that measured machine load, not the invariant, and made a whole-suite
+  # result untrustworthy. Several parity tests walk the same tree back to back, so that
+  # cost was paid again on every one of them.
+  #
+  # The memo is per BEAM and the code tree does not change for the life of a gate run or a
+  # test run — the same trade `SamenCore.Support.LibTree` makes for the source sweeps, and
+  # the same reason (`:persistent_term` is for data written once and read many times). A
+  # caller that genuinely must re-walk in one BEAM passes `cache: false`.
+  defp cached_walk(apps) do
+    key = {__MODULE__, :discover, Enum.sort(apps)}
+
+    case :persistent_term.get(key, nil) do
+      nil ->
+        result = walk(apps)
+        :persistent_term.put(key, result)
+        result
+
+      result ->
+        result
+    end
+  end
+
+  defp walk(apps) do
     for app <- apps,
         mod <- Application.spec(app, :modules) || [],
         {:ok, queue} <- [worker_queue(mod)],

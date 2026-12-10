@@ -18,6 +18,13 @@ defmodule Samen.VerifyFleetWireTest do
   """
   use ExUnit.Case, async: false
 
+  # Each `violations/1` call runs the co-adoption walk over the checkout: ~2,000 files read
+  # and parsed (11-27s a walk, measured), and this file additionally spawns real `mix`
+  # commands in child processes. The walk is now memoized per BEAM
+  # (`FleetWire.scan_app/3`), so it happens once; 180s is a ceiling that keeps a loaded
+  # machine from reporting this gate as broken — never a weaker assertion.
+  @moduletag timeout: 180_000
+
   alias Mix.Tasks.Samen.Verify.FleetWire
 
   @test_host :samen_core_fleet_wire_test_host
@@ -286,6 +293,31 @@ defmodule Samen.VerifyFleetWireTest do
       assert Enum.find(scan.apps, &(&1.app == "ghost")).cockpit
 
       assert FleetWire.adoption_violations(adoption_root: root) == []
+    end
+
+    test "the per-BEAM scan memo cannot launder a RED tree: a warm rescan still names it" do
+      Application.delete_env(@test_host, :fleet_wire_catalogs)
+
+      root = shadow_root(%{"ghost" => ingest_only_router()})
+
+      # COLD: this call does the walk and finds the violation.
+      cold = FleetWire.adoption_violations(adoption_root: root)
+      assert length(cold) == 2, "expected both rule legs, got: #{inspect(cold)}"
+      assert Enum.any?(cold, &(&1 =~ "mounts NO cockpit"))
+      assert Enum.any?(cold, &(&1 =~ "mounts NO raw-bytes seam"))
+
+      # WARM: served from the memo `scan_app/3` now keeps per BEAM — the exact path a real
+      # gate run takes on its second call. A cache that answered "clean" here would turn a
+      # red tree green, so the violations must be identical.
+      warm = FleetWire.adoption_violations(adoption_root: root)
+      assert warm == cold
+
+      # ...and the memo is keyed per tree: a DIFFERENT red tree is judged on its own, never
+      # from another root's entry.
+      other = shadow_root(%{"vet" => webhook_only_router()})
+      assert [other_violation] = FleetWire.adoption_violations(adoption_root: other)
+      assert other_violation =~ "vet: mounts a signature-verifying receiver"
+      refute Enum.any?(FleetWire.adoption_violations(adoption_root: other), &(&1 =~ "ghost"))
     end
 
     test "anti-tautology: prose, a comment, or a labels map in ANOTHER call never satisfies the cockpit leg" do

@@ -43,6 +43,13 @@ defmodule Samen.Jobs.QueueParityTest do
   """
   use ExUnit.Case, async: true
 
+  # These tests share one whole-app module walk: ~1,350 `Code.ensure_loaded?/1` calls to
+  # find the Oban workers (4.0s cold, then memoized per BEAM in `QueueParity.cached_walk/1`).
+  # That is a bounded job, but on a loaded machine the code server is contended and the cold
+  # walk has blown ExUnit's 60s default — a timeout that measured machine load, not the
+  # invariant. 180s is a ceiling for a slow machine, never a weaker assertion.
+  @moduletag timeout: 180_000
+
   alias Samen.Jobs
   alias Samen.Jobs.QueueParity
 
@@ -104,6 +111,26 @@ defmodule Samen.Jobs.QueueParityTest do
 
       assert mod in Map.get(sources, :automation_timers, [])
     end
+  end
+
+  test "the memoized walk returns exactly what a fresh cache: false walk returns" do
+    # `discover/1` memoizes its whole-app walk per BEAM (`QueueParity.cached_walk/1`) so the
+    # suite pays for it once. That memo must never decide the answer: a warm read and an
+    # uncached walk of the same tree have to agree exactly, or a cached gate could pass on
+    # a tree that a fresh walk would have failed.
+    warm = QueueParity.discover()
+
+    refute warm == %{},
+           "discovery returned NOTHING — a memo of an empty walk would verify nothing"
+
+    fresh = QueueParity.discover(cache: false)
+
+    assert warm == fresh,
+           "the per-BEAM memo and a fresh walk disagree — the cache is serving a stale " <>
+             "view of the app tree:\n  memo:  #{inspect(warm)}\n  fresh: #{inspect(fresh)}"
+
+    # ...and the memo really is what the next call is served, not a silent re-walk.
+    assert QueueParity.discover() == fresh
   end
 
   # -----------------------------------------------------------------------

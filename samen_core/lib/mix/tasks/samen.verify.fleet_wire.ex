@@ -838,7 +838,38 @@ defmodule Mix.Tasks.Samen.Verify.FleetWire do
     |> Enum.sort()
   end
 
+  # ONE walk per (root, app) per BEAM.
+  #
+  # Every `violations/1` call runs the co-adoption scan, and with no `:adoption_root` that
+  # scan walks the CHECKOUT: ~2,000 shipped files, each read and `Code.string_to_quoted/2`
+  # parsed. Measured alone: 11-27s per walk. `verify_fleet_wire_test.exs` makes ten such
+  # calls, so the file spent 156 of its 168 seconds re-walking one unchanged tree — and
+  # under the full parallel suite one of those walks blew ExUnit's 60s per-test limit, which
+  # is how it announced itself: `P8`/`RP-J-4b` timeouts that measured machine load, not the
+  # invariant.
+  #
+  # The scan is a pure function of the tree, and the tree does not change for the life of a
+  # gate run or a test run, so the result is memoized per BEAM — the same trade
+  # `SamenCore.Support.LibTree` makes for the source sweeps. An explicit `--root` (each
+  # scratch tree is its own directory) keys separately, so the red paths still walk their
+  # own tree. The mix task itself is a one-shot process: it walks once, as it always did.
   defp scan_app(root, app, dir) do
+    key =
+      {__MODULE__, :scan_app, Samen.SourceGlob.normalize(root), app,
+       Samen.SourceGlob.normalize(dir)}
+
+    case :persistent_term.get(key, nil) do
+      nil ->
+        result = walk_app(root, app, dir)
+        :persistent_term.put(key, result)
+        result
+
+      result ->
+        result
+    end
+  end
+
+  defp walk_app(root, app, dir) do
     # ONE read + parse per shipped file, shared by every signal below. The walker used to
     # re-read and re-parse each file once PER SIGNAL; on the real tree (400+ files, several of
     # them thousands of lines) that multiplied the gate's runtime by the rule count — which is
