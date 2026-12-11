@@ -236,6 +236,14 @@ echo "--- step 16c/18: mix samen.verify.analytics_producer (silent-empty-funnel 
 mix samen.verify.analytics_producer
 echo "    PASSED"
 
+# 16d. ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. demo mounts the Primitives scope,
+#      so it owns `FeatureFlag` rows and the operator flag admin over them. `Samen.FeatureFlags.Cache`
+#      reads its DB seam (`flag_module`) from ITS OWN app env; unset, every `evaluate/2` fails
+#      SAFE to OFF and those rows are never read — a kill switch that cannot switch. Static.
+echo "--- step 16d: mix samen.verify.flag_cache_wiring (mounted flags need the cache seam)"
+mix samen.verify.flag_cache_wiring
+echo "    PASSED"
+
 # 17. T4.6 ADVERSARIAL SUITE (test/adversarial/, tagged :adversarial). The consolidated
 #     Phase-4 attack matrix, run as durable CI: (1) impersonation bypass matrix — every
 #     egress (LiveView / JSON / webhook / CSV-iodata / logs / error messages) under an

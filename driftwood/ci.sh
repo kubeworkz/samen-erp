@@ -182,6 +182,14 @@ echo "--- step 16e/20: mix samen.verify.analytics_producer (silent-empty-funnel 
 mix samen.verify.analytics_producer
 echo "    PASSED"
 
+# 16f. ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. Driftwood mounts the Primitives
+#      scope and wires the operator flag admin (`flags_namespace`), so it owns FeatureFlag
+#      rows. `Samen.FeatureFlags.Cache` reads `flag_module` from ITS OWN app env; unset, every
+#      `evaluate/2` fails SAFE to OFF and the admin edits rows nothing reads. Static.
+echo "--- step 16f: mix samen.verify.flag_cache_wiring (mounted flags need the cache seam)"
+mix samen.verify.flag_cache_wiring
+echo "    PASSED"
+
 # 17. Default test suite (settlement property test, FMCSA gate red paths, CDL vault
 #     round-trip, cross-org denial, dispatch worker).
 # SIDEBAR-REACHABILITY (2026-10-10) — the inherited sidebar must never link a route this

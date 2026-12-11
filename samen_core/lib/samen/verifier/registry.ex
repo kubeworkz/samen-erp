@@ -31,6 +31,10 @@ defmodule Samen.Verifier.Registry do
       `lib/` mounts the own-org analytics reader must configure its product-event producer (the
       `Samen.Analytics` emitter AND the `:product_event_rollup` spec) in `config/`. Takes
       `--root`.
+    * `samen.verify.flag_cache_wiring` — the silently-off-everywhere gate: every app whose
+      shipped `lib/` mounts `Samen.Scopes.Primitives` (so it owns FeatureFlag rows) must wire
+      `config :samen_core, Samen.FeatureFlags.Cache, flag_module: …` in `config/`. Takes
+      `--root`.
     * `samen.verify.db_boot` — the tolerant-boot gate: every harness surface an app carries
       (emitted templates + their goldens, `priv/` probes and `ci_bootstrap.exs`, test helpers
       and `test/support/`) must reach the database through `Samen.TestDb` rather than a
@@ -92,6 +96,12 @@ defmodule Samen.Verifier.Registry do
       task: "samen.verify.analytics_producer",
       scope:
         "walk every app under the tree: a mounted own-org analytics reader needs its producer",
+      tree_args: :root
+    },
+    %{
+      task: "samen.verify.flag_cache_wiring",
+      scope:
+        "walk every app under the tree: a mounted FeatureFlag table needs the cache's flag_module",
       tree_args: :root
     },
     %{

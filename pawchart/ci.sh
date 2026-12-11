@@ -164,6 +164,14 @@ echo "--- step 15d/17: mix samen.verify.analytics_producer (silent-empty-funnel 
 mix samen.verify.analytics_producer
 echo "    PASSED"
 
+# 15e. ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. PawChart mounts the Primitives scope
+#      and wires the operator flag admin (`flags_namespace`), so it owns FeatureFlag rows.
+#      `Samen.FeatureFlags.Cache` reads `flag_module` from ITS OWN app env; unset, every
+#      `evaluate/2` fails SAFE to OFF and the admin edits rows nothing reads. Static.
+echo "--- step 15e: mix samen.verify.flag_cache_wiring (mounted flags need the cache seam)"
+mix samen.verify.flag_cache_wiring
+echo "    PASSED"
+
 # 16. Default test suite (the four red paths + Billing reuse + dogfood walkthrough).
 # SIDEBAR-REACHABILITY (2026-10-10) — the inherited sidebar must never link a route this
 # app's router does not mount, and every gated module this app DOES mount must own its nav label

@@ -1,0 +1,31 @@
+# SABOTAGE: flag-cache-wiring gate (ADR-020 §3.3) — the `flag_module` DETECTION is neutered.
+# `keyword_get/2` keeps only a MAP clause, so the cache options are read only in the spelling
+# no host uses (`%{flag_module: X}`). The documented host form — a KEYWORD list,
+# `config :samen_core, Samen.FeatureFlags.Cache, flag_module: MyHost.Primitives.FeatureFlag`
+# — no longer counts as wiring. A correctly wired host therefore reads as "mounts flags,
+# wires nothing", and the green proof goes red: the gate's whole verdict lives in this one
+# predicate, and a gate that cannot recognise the correct shape can never open (it is an
+# inert gate, not a safe one). This is the mutant that proves the GREEN test reads the
+# WIRING and not only the mount. Reverts byte-exact.
+# APP: samen_core
+# TEST_FILES: test/flag_cache_wiring_verifier_test.exs
+# MUST_FAIL: GREEN: mounted flags with flag_module wired is clean
+# MUST_FAIL: the real monorepo tree satisfies its own gate (every host mount is wired)
+diff --git a/samen_core/lib/mix/tasks/samen.verify.flag_cache_wiring.ex b/samen_core/lib/mix/tasks/samen.verify.flag_cache_wiring.ex
+--- a/samen_core/lib/mix/tasks/samen.verify.flag_cache_wiring.ex
++++ b/samen_core/lib/mix/tasks/samen.verify.flag_cache_wiring.ex
+@@ -304,12 +304,8 @@ defmodule Mix.Tasks.Samen.Verify.FlagCacheWiring do
+ 
+   defp cache_alias?(_), do: false
+ 
+-  defp keyword_get(term, key) when is_list(term) do
+-    Enum.find_value(term, fn
+-      {^key, value} -> value
+-      _ -> nil
+-    end)
+-  end
++  # SABOTAGE: only the MAP spelling of the cache options is read.
++  defp keyword_get(term, key) when is_map(term), do: Map.get(term, key)
+ 
+   defp keyword_get(_term, _key), do: nil
+ 

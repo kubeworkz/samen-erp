@@ -29,6 +29,13 @@ config :samen_core, :ash_domains, [Demo.Crm, Demo.Identity, Demo.CrmScope, Demo.
 config :samen_core, Samen.Analytics, product_event_resource: Demo.Analytics.ProductEvent
 config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 
+# ADR-020 §3.3 — the flag cache's DB seam. `Samen.FeatureFlags.Cache` reads
+# `flag_module` from THIS app env; without it every `evaluate/2` fails SAFE to OFF and
+# the Primitives `FeatureFlag` rows are never read. Gated by
+# `mix samen.verify.flag_cache_wiring`.
+config :samen_core, Samen.FeatureFlags.Cache,
+  flag_module: Demo.PrimitivesScope.FeatureFlag
+
 # T3.6 SLA breach detection: configure the ticket resource for the Oban cron.
 config :samen_core, :support_sla_breach_ticket_resource, Demo.SupportScope.Ticket
 config :samen_core, :support_sla_ticket_abbrev, "stk"

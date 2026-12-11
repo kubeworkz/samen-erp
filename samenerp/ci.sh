@@ -156,6 +156,14 @@ echo "--- step 17c/19: mix samen.verify.analytics_producer (silent-empty-funnel 
 mix samen.verify.analytics_producer
 echo "    PASSED"
 
+# 17d. ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. This app shipped the defect:
+#      `ads.server_enabled` was ON in `eff_feature_flag` and every page served nothing,
+#      because `Samen.FeatureFlags.Cache` never got a `flag_module` (the `emit:` seam above
+#      made config look wired). Static: source + config only.
+echo "--- step 17d: mix samen.verify.flag_cache_wiring (mounted flags need the cache seam)"
+mix samen.verify.flag_cache_wiring
+echo "    PASSED"
+
 echo "--- step 18/19: mix test (default suite)"
 mix test --warnings-as-errors
 echo "    PASSED"

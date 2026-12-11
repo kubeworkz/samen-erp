@@ -83,6 +83,13 @@ config :samen_web, Samen.Web.Notifications.PubSubBroadcaster, pubsub: Driftwood.
 config :samen_core, Samen.Analytics, product_event_resource: Driftwood.Analytics.ProductEvent
 config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 
+# ADR-020 §3.3 — the flag cache's DB seam. `Samen.FeatureFlags.Cache` reads
+# `flag_module` from THIS app env; without it every `evaluate/2` fails SAFE to OFF and
+# the Primitives `FeatureFlag` rows are never read. Gated by
+# `mix samen.verify.flag_cache_wiring`.
+config :samen_core, Samen.FeatureFlags.Cache,
+  flag_module: Driftwood.Primitives.FeatureFlag
+
 # ADR-010 — the well-known OPERATOR org id (the SaaS company's own org). The operator
 # workspace (`/operator/accounts` · `/billing` · `/desk`) scopes to this org over its OWN book
 # of business (tenant orgs as accounts) on the TENANT plane (PII of the SaaS's own customers

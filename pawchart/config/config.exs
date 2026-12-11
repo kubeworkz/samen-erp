@@ -110,6 +110,13 @@ config :samen_web, Samen.Web.Notifications.PubSubBroadcaster, pubsub: PawChart.P
 config :samen_core, Samen.Analytics, product_event_resource: PawChart.Analytics.ProductEvent
 config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 
+# ADR-020 §3.3 — the flag cache's DB seam. `Samen.FeatureFlags.Cache` reads
+# `flag_module` from THIS app env; without it every `evaluate/2` fails SAFE to OFF and
+# the Primitives `FeatureFlag` rows are never read. Gated by
+# `mix samen.verify.flag_cache_wiring`.
+config :samen_core, Samen.FeatureFlags.Cache,
+  flag_module: PawChart.Primitives.FeatureFlag
+
 # WS-B B9 (AC-X1) — the DOMAIN-SOURCED operator-cockpit rollups (ADR-018/021), the
 # demo B2/B8 specs with PawChart's ledgers as sources. Host-invariant table names
 # (`mrr_revenue_rollup` / `paf_product_event_rollup` — the rol precedent);

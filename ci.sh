@@ -376,6 +376,23 @@ echo "==> Running analytics-producer verifier (ADR-021 — silent-empty-funnel g
 )
 echo "==> analytics-producer verifier: PASSED"
 
+# --- flag-cache-wiring verifier (the silently-off-everywhere gate) -------------------------
+# `Samen.FeatureFlags.Cache` reads its DB seam (`flag_module`) from ITS OWN app env, not from
+# `Samen.FeatureFlags`. A host that mounts the Primitives scope owns FeatureFlag rows and an
+# operator flag admin over them, but with that seam unset every `evaluate/2` fails SAFE to
+# OFF: the rows exist, the admin edits them, and no surface reads them. That is what shipped
+# on samenerp until 2026-12-11 — `ads.server_enabled` was ON in the table and every page
+# served nothing. Nothing in the build noticed, because a mounted flag table and a read flag
+# table are identical on disk and at boot. Static (source + config only), fail-closed on an
+# unwalkable or empty tree.
+echo ""
+echo "==> Running flag-cache-wiring verifier (ADR-020 §3.3 — mounted flags need the cache seam, tree-scoped)"
+(
+  cd "$REPO_ROOT/samen_core"
+  mix samen.verify.flag_cache_wiring --root "$REPO_ROOT"
+)
+echo "==> flag-cache-wiring verifier: PASSED"
+
 # --- db-boot verifier (the tolerant-boot gate — `Samen.TestDb`) ---------------------------
 # The harness half of every gate's database story, run TREE-SCOPED over the whole checkout:
 # the emitted templates + their goldens (`test_helper`, `ci_bootstrap`, `anti_tautology_probe`),
