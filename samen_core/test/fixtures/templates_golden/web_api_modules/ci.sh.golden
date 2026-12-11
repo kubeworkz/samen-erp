@@ -130,6 +130,14 @@ echo "    PASSED"
 echo "--- step 15b/19: mix samen.verify.analytics_producer (silent-empty-funnel gate)"
 mix samen.verify.analytics_producer
 echo "    PASSED"
+# ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. A FeatureFlag table only serves if
+# `Samen.FeatureFlags.Cache` is wired to it (`config :samen_core,
+# Samen.FeatureFlags.Cache, flag_module: <App>.Primitives.FeatureFlag`); without that
+# seam every `evaluate/2` fails SAFE to OFF, so the operator flag admin shows a flag ON
+# and no surface reads it.
+echo "--- step 15c/19: mix samen.verify.flag_cache_wiring (silently-off-everywhere gate)"
+mix samen.verify.flag_cache_wiring
+echo "    PASSED"
 
 # C6 api_contract structural-break check (WS-D D3): the committed api_contract.v1.json
 # pins the /api/v1 routes + the deny-by-default `show_fields` allowlist. Deleting an

@@ -808,7 +808,13 @@ defmodule Samen.Gen.App do
       # `web_bindings/1`. It must exist here too or the shared `ci_sh.eex` would leak a
       # literal `<%= analytics_producer_step %>` into a headless app's ci.sh.
       "analytics_producer_step" => "",
-      "analytics_producer_step_api" => ""
+      "analytics_producer_step_api" => "",
+      # ADR-020 §3.3 silently-off-everywhere step. Empty in `base` because the HEADLESS set
+      # mounts no Primitives domain (so it owns no FeatureFlag table and owes no cache
+      # wiring); overridden by `web_bindings/1`. It must exist here too or the shared
+      # `ci_sh.eex` would leak a literal `<%= flag_cache_wiring_step %>`.
+      "flag_cache_wiring_step" => "",
+      "flag_cache_wiring_step_api" => ""
     }
 
     if s.web?, do: Map.merge(base, web_bindings(s)), else: base
@@ -896,7 +902,15 @@ defmodule Samen.Gen.App do
       # web-without-api template (15b/18), `ci_sh_api.eex` adds api_contract one higher
       # (15b/19).
       "analytics_producer_step" => analytics_producer_step_binding("15b/18"),
-      "analytics_producer_step_api" => analytics_producer_step_binding("15b/19")
+      "analytics_producer_step_api" => analytics_producer_step_binding("15b/19"),
+      # ADR-020 §3.3 silently-off-everywhere step. Emitted for EVERY web app — this app
+      # mounts the Primitives scope, so it owns the FeatureFlag rows the operator flag
+      # admin edits, and `config_exs_web.eex` wires the cache to them. The step guards the
+      # day that wiring is dropped (or the mount is copied to a host without it): the rows
+      # look alive and every surface still serves nothing. Same numbering seam as the step
+      # above (15c/18 web-without-api, 15c/19 with api_contract).
+      "flag_cache_wiring_step" => flag_cache_wiring_step_binding("15c/18"),
+      "flag_cache_wiring_step_api" => flag_cache_wiring_step_binding("15c/19")
     }
   end
 
@@ -915,6 +929,25 @@ defmodule Samen.Gen.App do
       "# is \"no data possible\" for every org forever.\n" <>
       "echo \"--- step #{label}: mix samen.verify.analytics_producer (silent-empty-funnel gate)\"\n" <>
       "mix samen.verify.analytics_producer\n" <>
+      "echo \"    PASSED\"\n"
+  end
+
+  # The `<%= flag_cache_wiring_step %>` seam: the SILENTLY-OFF-EVERYWHERE gate (ADR-020
+  # §3.3; observed in production on 2026-12-11). A Primitives mount owns a FeatureFlag
+  # table the operator flag admin lists and edits, but `Samen.FeatureFlags.Cache` reads its
+  # DB seam from `config :samen_core, Samen.FeatureFlags.Cache, flag_module: …` — without
+  # that seam every `evaluate/2` fails SAFE to OFF, so the admin shows a flag ON and no
+  # surface reads it. `config_exs_web.eex` wires it, so a fresh gen.app passes by
+  # construction; this step is what keeps that true. NO-OP for the headless set, which
+  # mounts no Primitives domain.
+  defp flag_cache_wiring_step_binding(label) do
+    "# ADR-020 §3.3 — the SILENTLY-OFF-EVERYWHERE gate. A FeatureFlag table only serves if\n" <>
+      "# `Samen.FeatureFlags.Cache` is wired to it (`config :samen_core,\n" <>
+      "# Samen.FeatureFlags.Cache, flag_module: <App>.Primitives.FeatureFlag`); without that\n" <>
+      "# seam every `evaluate/2` fails SAFE to OFF, so the operator flag admin shows a flag ON\n" <>
+      "# and no surface reads it.\n" <>
+      "echo \"--- step #{label}: mix samen.verify.flag_cache_wiring (silently-off-everywhere gate)\"\n" <>
+      "mix samen.verify.flag_cache_wiring\n" <>
       "echo \"    PASSED\"\n"
   end
 

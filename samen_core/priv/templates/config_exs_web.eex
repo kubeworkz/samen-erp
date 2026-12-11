@@ -110,6 +110,15 @@ config :samen_core, Samen.Notifications.Engine,
 
 config :samen_web, Samen.Web.Notifications.PubSubBroadcaster, pubsub: <%= module %>.PubSub
 
+# ADR-020 §3.3 — the flag ENGINE reads its DB seam from THIS app env, not from
+# `Samen.FeatureFlags`. The Primitives mount above owns the FeatureFlag rows the operator
+# flag admin edits; without `flag_module` every `evaluate/2` fails SAFE to OFF, so the admin
+# shows a flag ON and no surface ever reads it (samenerp, 2026-12-11 — the row existed, the
+# admin rendered it enabled, and every page served nothing). `mix
+# samen.verify.flag_cache_wiring` fails the build if this line ever goes missing.
+config :samen_core, Samen.FeatureFlags.Cache,
+  flag_module: <%= module %>.Primitives.FeatureFlag
+
 config :phoenix, :json_library, Jason
 
 # WS-D D5 observability (ADR-022): OTel-Ecto records the SQL statement into trace

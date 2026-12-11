@@ -224,6 +224,34 @@ defmodule Samen.Gen.TemplatesParityTest do
     end
   end
 
+  # ADR-020 §3.3 (the silently-off-everywhere gap; samenerp, 2026-12-11) gate-parity guard:
+  # every generated WET ci.sh must run the flag-cache-wiring verifier — a generated app mounts
+  # the Primitives scope, so it owns the FeatureFlag rows an operator can edit, and without
+  # `config :samen_core, Samen.FeatureFlags.Cache, flag_module:` those rows look alive while
+  # every surface serves nothing. Asserted on the RENDERED output (not the golden files), so a
+  # template edit that drops the step fails HERE even after a golden re-capture. The HEADLESS
+  # set is the RED half: it mounts no Primitives domain, so it owns no flag table and the step
+  # would be vacuous there.
+  test "every generated web ci.sh runs samen.verify.flag_cache_wiring (ADR-020 gate parity)" do
+    for {set, files} <- render_all() do
+      ci = files["ci.sh"]
+      router = files["lib/acme_web/router.ex"]
+
+      assert is_binary(ci), "#{set} emitted no ci.sh"
+
+      if is_binary(router) do
+        assert ci =~ "mix samen.verify.flag_cache_wiring",
+               "#{set}/ci.sh emits a router but does NOT run the flag-cache-wiring gate — a " <>
+                 "generated app would mount FeatureFlag rows with no `flag_module`, so every " <>
+                 "flag reads OFF on every surface and nothing in the build would say a word."
+      else
+        refute ci =~ "samen.verify.flag_cache_wiring",
+               "#{set}/ci.sh runs the flag-cache-wiring gate but has no web layer (no router) — " <>
+                 "the headless set mounts no Primitives domain, so the step is vacuous there."
+      end
+    end
+  end
+
   # T60 framework-first guard: EVERY generated app's operator-mount migration must EMIT the
   # chat offline-escalation dedupe partial-unique index. This is stronger than the byte-golden
   # (which would silently accept a regenerated index-less golden): if a future template edit
