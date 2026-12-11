@@ -180,6 +180,36 @@ config :samen_core, :tnt_record_repo, Samenerp.Repo
 config :samen_core, Samen.Analytics, product_event_resource: Samenerp.Analytics.ProductEvent
 config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 
+# ADR-057 (sponsored tier) — this host's sponsor PERMIT-LIST, exactly one surface
+# (`/crm/contacts`) with one first-party creative. An empty map is the shipped
+# default and serves nothing; naming a surface here is the only way one can serve, and
+# `Samen.Ads.Surfaces.allowed?/1` still refuses a module in a denied namespace (money,
+# settings, the auth spine, personnel, import/export, the trust inbox, chat, AI, notes)
+# even when a config line names it. The creative is plain text plus an `https:` or
+# host-relative link — `Samen.Ads.Sponsor.from_config/2` refuses anything else, so no
+# sponsor-supplied markup or script can enter a page.
+#
+# `entitlement:` is this host's materialized Billing `Entitlement` resource: the ad-free
+# proof the decision requires (ADR-057 D6/D7). Both halves are needed — this resource
+# and the repo the page's own mount carries — so a missing or partial wiring serves
+# NOTHING rather than assuming a paid customer is not ad-free.
+#
+# STILL DARK: `ads.server_enabled` is an ADR-020 flag ROW and no row exists yet, so an
+# unknown flag evaluates OFF and no page serves. Turning it on is an operator act on the
+# audited flag surface (`eff_feature_flag` here), never a config edit and never a hand
+# insert.
+config :samen_core, :ads,
+  entitlement: Samenerp.Billing.Entitlement,
+  sponsors: %{
+    Samen.Web.CRM.ContactsLive => %{
+      id: "samen-house",
+      name: "Samen",
+      headline: "Your books refuse to be wrong.",
+      body: "Open source ERP on Elixir, Ash and Phoenix. Read every line that touches your P&L.",
+      href: "https://github.com/kubeworkz/samen-erp"
+    }
+  }
+
 # WS-B / G12 (ADR-021 §B8) — the DOMAIN-SOURCED funnel/retention rollup
 # (`paf_product_event_rollup` — host-invariant table name, created in Phase 3 by
 # 20261006140000) REBUILT FROM THIS HOST'S `sae` LEDGER. Funnel rows are (org, stage) for

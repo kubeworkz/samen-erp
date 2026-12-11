@@ -149,6 +149,33 @@ defmodule Samen.AdsTest do
     end
   end
 
+  describe "the config shape (ADR-057 example)" do
+    setup do
+      flag_on()
+      :ok
+    end
+
+    test "the DOCUMENTED keyword form serves, not just an explicit map" do
+      # `config :samen_core, :ads, sponsors: %{...}` evaluates to a keyword list, which is
+      # how the moduledoc and every host config spell it. It must resolve.
+      Application.put_env(:samen_core, :ads,
+        entitlement: Samen.Web.Billing.Entitlement,
+        sponsors: %{@surface => @sponsor}
+      )
+
+      assert %Sponsor{id: "acme-freight"} = sponsor = Ads.decide(input(mount(false)))
+      assert sponsor.surface == @surface
+      assert Ads.pick(@surface, @org)
+      assert Ads.pick(Samen.Web.CRM.CompaniesLive, @org) == nil
+    end
+
+    test "a keyword list that is not a tuple list serves nothing instead of raising" do
+      Application.put_env(:samen_core, :ads, [:not_a_pair])
+      assert Ads.pick(@surface, @org) == nil
+      assert Ads.decide(input(mount(false))) == nil
+    end
+  end
+
   describe "never raises (D6)" do
     test "junk input serves nothing instead of breaking the mount" do
       assert Ads.decide(nil) == nil

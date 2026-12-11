@@ -168,10 +168,26 @@ defmodule Samen.Ads do
   defp entitlement_check(_mount, _org_id), do: {:error, :no_entitlement_resource}
 
   defp configured_sponsor(surface) do
-    case Application.get_env(@config_app, @config_key, %{}) do
+    case ads_config() do
       %{sponsors: sponsors} when is_map(sponsors) -> Map.get(sponsors, surface)
       sponsors when is_map(sponsors) -> Map.get(sponsors, surface)
       _ -> nil
+    end
+  end
+
+  # The SAME tolerance `Samen.Web.Tenant.Sponsor.ads_config/1` gives: the documented
+  # form (`config :samen_core, :ads, sponsors: %{...}`, a keyword list) and an explicit
+  # map both resolve. Without the list clause the documented form parses, passes review
+  # and then silently serves nothing — the failure mode this module exists to refuse.
+  #
+  # No rescue here on purpose: a list that is not a tuple list makes `Map.new/1` raise,
+  # and both callers of `configured_sponsor/1` (`pick/2`, and `decide/1` through it)
+  # already rescue to `nil`. A second rescue would be dead weight.
+  defp ads_config do
+    case Application.get_env(@config_app, @config_key, %{}) do
+      config when is_map(config) -> config
+      config when is_list(config) -> Map.new(config)
+      _ -> %{}
     end
   end
 
