@@ -961,7 +961,8 @@ FAIL: samen.verify.fleet — 1 of 5 verifier(s) failed (2 violation(s) total).
 
 **Meaning:** the AGGREGATE ran every TREE-SCOPED verifier against one tree and at least one
 member failed. The roster is `Samen.Verifier.Registry.tree_scoped/0` (`agent_coverage`,
-`fleet_wire`, `pii_reads`, `never_read_current`, `analytics_producer`, `db_boot` — the verifiers whose
+`fleet_wire`, `pii_reads`, `never_read_current`, `analytics_producer`, `flag_cache_wiring`,
+`db_boot` — the verifiers whose
 findings come from reading SOURCE FILES under a tree); its moduledoc at
 `samen_core/lib/samen/verifier/registry.ex` names the DB- and module-introspecting tiers it
 deliberately EXCLUDES, and why. Each member runs as its own OS process
@@ -1052,6 +1053,51 @@ Adversarial twin:
 `scripts/sabotages/335-analytics-producer-reader-mount-matcher-neutered.patch` (both
 `reader_call?/1` clauses return `false`, so the mount matcher fires on nothing and the verifier
 prints OK over an unfed reader) — it names the test that must flip.
+
+## `mix samen.verify.flag_cache_wiring` — the silently-off-everywhere gate (ADR-020 §3.3)
+
+Runs in every host's own `ci.sh` (the bare command, over the cwd app) and, tree-scoped, in the
+ROOT gate's `verifiers` tier and `mix samen.verify.fleet` (`--root`). It is static — source +
+config files only, no DB, no boot.
+
+**Error** (`samen_core/lib/mix/tasks/samen.verify.flag_cache_wiring.ex`):
+
+```text
+FAIL: samen.verify.flag_cache_wiring found 1 violation(s):
+  • samenerp: mounts FeatureFlag rows (use Samen.Scopes.Primitives) at
+    lib/samenerp/primitives.ex:12 but configures NO
+    `config :samen_core, Samen.FeatureFlags.Cache, flag_module: <App>.Primitives.FeatureFlag` —
+    `Samen.FeatureFlags.Cache` reads its DB seam from THAT app env (not from
+    `Samen.FeatureFlags`), so every `evaluate/2` fails SAFE to OFF: rows exist, the operator flag
+    admin edits them, and no surface reads them. Wire the cache to the Primitives mount, or remove
+    the flag rows.
+```
+
+**Meaning:** a host's SHIPPED `lib/` mounts the Primitives scope (it owns a `FeatureFlag`
+resource: the operator flag admin lists and edits its rows, and `Cache.invalidate/1` fires on
+every write), but none of its config files sets a non-nil
+`flag_module` under `config :samen_core, Samen.FeatureFlags.Cache, ...`. The flag ENGINE reads
+its DB seam from that app env, not from `Samen.FeatureFlags`, so without it `load_config/2`
+returns `{:error, :no_flag_module}` and `evaluate/2` fails SAFE to OFF — for every flag, on every
+surface, forever. samenerp shipped exactly this on 2026-12-11: the `ads.server_enabled` row was
+created through the audited surface, the admin rendered it as ON, and every page still served
+nothing; the `emit:` (analytics) seam WAS configured, which is what made it look wired.
+
+Fail-SAFE is the right default for the engine and the wrong default for a BUILD: a gate that can
+never open is inert, and nothing in the build said a word, because a mounted flag table and a
+read flag table are identical on disk and at boot.
+
+**Fix:** wire the cache to the Primitives mount
+(`config :samen_core, Samen.FeatureFlags.Cache, flag_module: MyApp.Primitives.FeatureFlag`), or
+remove the flag rows. The obligation is one-directional: a host that mounts no flag table owes
+nothing, and a wired cache on such a host is not a violation. The `:bad_root` and
+`:empty_discovery` variants mean the tree could not be walked or yielded no app dirs; both FAIL
+rather than skip.
+
+Adversarial twin:
+`scripts/sabotages/459-flag-cache-wiring-detection-keyword-form-missed.patch` (the cache options
+are read only in a map spelling, so a correctly wired host — the documented keyword form — reads
+as unwired and the green proof goes red) — it names the tests that must flip.
 
 ## `mix samen.verify.db_boot` — the tolerant-boot gate (`Samen.TestDb`)
 
