@@ -180,6 +180,15 @@ config :samen_core, :tnt_record_repo, Samenerp.Repo
 config :samen_core, Samen.Analytics, product_event_resource: Samenerp.Analytics.ProductEvent
 config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 
+# ADR-020 §3.3 — the flag CACHE's DB seam. Without `flag_module` every
+# `Samen.FeatureFlags.evaluate/2` answers `{:error, :no_flag_module}` and fails SAFE to
+# OFF, so flag rows exist, the operator flag admin can edit them, and NOTHING anywhere
+# reads them: a kill switch that cannot switch on, and a gate that cannot open. The key
+# is `Samen.FeatureFlags.Cache` (see `Cache.opt/2` — it reads THIS app env, not
+# `Samen.FeatureFlags`), and the module is the host's Primitives mount.
+config :samen_core, Samen.FeatureFlags.Cache,
+  flag_module: Samenerp.Primitives.FeatureFlag
+
 # ADR-057 (sponsored tier) — this host's sponsor PERMIT-LIST, exactly one surface
 # (`/crm/contacts`) with one first-party creative. An empty map is the shipped
 # default and serves nothing; naming a surface here is the only way one can serve, and
