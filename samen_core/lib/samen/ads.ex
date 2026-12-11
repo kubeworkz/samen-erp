@@ -167,27 +167,36 @@ defmodule Samen.Ads do
 
   defp entitlement_check(_mount, _org_id), do: {:error, :no_entitlement_resource}
 
-  defp configured_sponsor(surface) do
-    case ads_config() do
-      %{sponsors: sponsors} when is_map(sponsors) -> Map.get(sponsors, surface)
-      sponsors when is_map(sponsors) -> Map.get(sponsors, surface)
-      _ -> nil
-    end
-  end
+  @doc """
+  The host's `:ads` config, NORMALIZED to a map.
 
-  # The SAME tolerance `Samen.Web.Tenant.Sponsor.ads_config/1` gives: the documented
-  # form (`config :samen_core, :ads, sponsors: %{...}`, a keyword list) and an explicit
-  # map both resolve. Without the list clause the documented form parses, passes review
-  # and then silently serves nothing — the failure mode this module exists to refuse.
-  #
-  # No rescue here on purpose: a list that is not a tuple list makes `Map.new/1` raise,
-  # and both callers of `configured_sponsor/1` (`pick/2`, and `decide/1` through it)
-  # already rescue to `nil`. A second rescue would be dead weight.
-  defp ads_config do
+  The one reader of the two shapes a `config :samen_core, :ads, ...` declaration can take:
+  the documented keyword form (`sponsors: %{...}`, which `use Config` stores as a keyword
+  list) and an explicit map both resolve to the same map, and anything else is `%{}`.
+  Without the list clause the documented form parses, passes review and then silently
+  serves nothing — the failure mode this module exists to refuse.
+
+  Both halves of the feature read it here: the decision below and the web mount hook
+  (`Samen.Web.Tenant.Sponsor`), so a host config cannot resolve in one half and not the
+  other.
+
+  No rescue: a list that is not a tuple list makes `Map.new/1` raise, and every caller
+  (`pick/2`, `decide/1`, and the hook's `on_mount/4`) already rescues to `nil`.
+  """
+  @spec config() :: map()
+  def config do
     case Application.get_env(@config_app, @config_key, %{}) do
       config when is_map(config) -> config
       config when is_list(config) -> Map.new(config)
       _ -> %{}
+    end
+  end
+
+  defp configured_sponsor(surface) do
+    case config() do
+      %{sponsors: sponsors} when is_map(sponsors) -> Map.get(sponsors, surface)
+      sponsors when is_map(sponsors) -> Map.get(sponsors, surface)
+      _ -> nil
     end
   end
 

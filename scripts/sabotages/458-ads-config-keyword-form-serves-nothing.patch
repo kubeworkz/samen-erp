@@ -1,5 +1,5 @@
 # SABOTAGE: ADS config shape (ADR-057 moduledoc example) — drops the keyword-list clause
-# from `Samen.Ads.ads_config/0`. The DOCUMENTED host form
+# from `Samen.Ads.config/0`. The DOCUMENTED host form
 # (`config :samen_core, :ads, sponsors: %{...}`) evaluates to a keyword list, so without
 # this clause it silently falls through to `%{}`: `configured_sponsor/1` returns nil and
 # every page serves nothing, while the config reads as correct in review and parses in
@@ -10,8 +10,8 @@
 # MUST_FAIL: the DOCUMENTED keyword form serves, not just an explicit map
 --- a/samen_core/lib/samen/ads.ex
 +++ b/samen_core/lib/samen/ads.ex
-@@ -186,7 +186,6 @@
-   defp ads_config do
+@@ -187,7 +187,6 @@
+   def config do
      case Application.get_env(@config_app, @config_key, %{}) do
        config when is_map(config) -> config
 -      config when is_list(config) -> Map.new(config)

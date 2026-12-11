@@ -132,16 +132,12 @@ defmodule Samen.Web.Tenant.Sponsor do
   # `:check` function) plus the repo the page's own mount carries. Both halves are required —
   # `Samen.Ads` treats a partial map as unverifiable and serves nothing.
   defp billing_mount(%Mount{repo: repo}) do
-    config = ads_config()
+    # `Samen.Ads.config/0` is the ONE reader of the two config shapes (keyword form and
+    # explicit map). Read through it, never `Application.get_env/2` here: a second copy of
+    # that tolerance is how the decision and the mount come to disagree about a host's
+    # config — this half resolving a keyword list while `Samen.Ads` ignores it.
+    config = Samen.Ads.config()
 
     %{entitlement: Map.get(config, :entitlement), check: Map.get(config, :check), repo: repo}
-  end
-
-  defp ads_config do
-    case Application.get_env(:samen_core, :ads, %{}) do
-      config when is_map(config) -> config
-      config when is_list(config) -> Map.new(config)
-      _ -> %{}
-    end
   end
 end
