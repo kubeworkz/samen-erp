@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# scripts/check-seed-debris.sh — the production seed-debris check as one command.
+#
+# Runs the same four counts as `mix samenerp.seed_debris`
+# (samenerp/lib/mix/tasks/samenerp.seed_debris.ex) against the production
+# database. A release image has no Mix, so the task cannot run on the host; this
+# script sends the counts as ONE query inside `BEGIN READ ONLY`, so the server
+# refuses any write.
+#
+#   scripts/check-seed-debris.sh
+#
+# Overridable from the environment:
+#   DEPLOY_HOST      ssh target           (default: ubuntu@65.109.232.89)
+#   DB_CONTAINER     database container   (default: samenerp-db-1)
+#   DB_NAME          database name        (default: samenerp)
+#   DB_USER          database role        (default: postgres)
+#   OPERATOR_ORG_ID  well-known operator org id
+#
+# It prints counts only — no ids, emails or other values. Every count should be
+# 0; a number that is not 0 needs a look before anything is deleted.
+set -euo pipefail
+
+HOST="${DEPLOY_HOST:-ubuntu@65.109.232.89}"
+DB_CONTAINER="${DB_CONTAINER:-samenerp-db-1}"
+DB_NAME="${DB_NAME:-samenerp}"
+DB_USER="${DB_USER:-postgres}"
+OPERATOR_ORG_ID="${OPERATOR_ORG_ID:-0f000000-0000-4000-8000-0000000000aa}"
+
+SQL="$(cat <<SQL
+BEGIN READ ONLY;
+
+SELECT
+  (SELECT count(*)
+     FROM eoo_org
+    WHERE eoo_plan = 'operator'
+      AND eoo_id <> '${OPERATOR_ORG_ID}'::uuid) AS debris_orgs,
+  (SELECT count(*)
+     FROM eou_user u
+     JOIN eoo_org o ON o.eoo_id = u.eou_org_id
+    WHERE o.eoo_plan = 'operator'
+      AND o.eoo_id <> '${OPERATOR_ORG_ID}'::uuid) AS users_in_debris_orgs,
+  (SELECT count(*)
+     FROM eom_membership m
+     JOIN eoo_org o ON o.eoo_id = m.eom_org_id
+    WHERE o.eoo_plan = 'operator'
+      AND o.eoo_id <> '${OPERATOR_ORG_ID}'::uuid) AS memberships_in_debris_orgs,
+  (SELECT count(*)
+     FROM eoc_credential c
+    WHERE NOT EXISTS (
+            SELECT 1 FROM eou_user u WHERE u.eou_credential_id = c.eoc_id
+          )) AS credentials_without_user;
+
+COMMIT;
+SQL
+)"
+
+# The SQL travels on stdin, so nothing is written to the host or the container.
+ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
+  "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
+  <<<"$SQL"
