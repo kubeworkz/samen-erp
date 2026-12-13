@@ -1,0 +1,87 @@
+defmodule Mix.Tasks.Samenerp.SeedDebris do
+  @shortdoc "Report seed debris counts on a database (read-only)"
+  @moduledoc """
+  Report the debris the old operator-org seeder left behind. Counts only.
+
+      mix samenerp.seed_debris
+
+  It reports:
+
+    * operator-plan orgs that are not on the well-known operator org id,
+    * users whose `org_id` points at one of those orgs,
+    * memberships whose `org_id` points at one of those orgs,
+    * credentials that no user references.
+
+  The task changes nothing. It opens a `READ ONLY` transaction and runs one
+  `SELECT`; the database refuses any write. No ids, emails or other values are
+  printed — only counts.
+  """
+
+  use Mix.Task
+
+  @impl Mix.Task
+  def run(args) do
+    if args != [] do
+      Mix.raise("mix samenerp.seed_debris takes no arguments, got: #{inspect(args)}")
+    end
+
+    Mix.Task.run("app.start")
+
+    report = count_debris!(Samenerp.Repo, Samenerp.Seeds.operator_org_id())
+
+    Mix.shell().info("""
+
+    Seed debris report (read-only, nothing changed)
+
+      operator-plan orgs not on the well-known id : #{report.debris_orgs}
+      users in those orgs                         : #{report.users_in_debris_orgs}
+      memberships in those orgs                   : #{report.memberships_in_debris_orgs}
+      credentials with no user                    : #{report.credentials_without_user}
+    """)
+  end
+
+  @doc """
+  Count the debris rows with ONE read-only query. Exposed for the task and for
+  tests; it never writes.
+  """
+  @spec count_debris!(module(), String.t()) :: map()
+  def count_debris!(repo, operator_org_id) do
+    sql = """
+    SELECT
+      (SELECT count(*)
+         FROM eoo_org
+        WHERE eoo_plan = 'operator'
+          AND eoo_id <> $1::text::uuid) AS debris_orgs,
+      (SELECT count(*)
+         FROM eou_user u
+         JOIN eoo_org o ON o.eoo_id = u.eou_org_id
+        WHERE o.eoo_plan = 'operator'
+          AND o.eoo_id <> $1::text::uuid) AS users_in_debris_orgs,
+      (SELECT count(*)
+         FROM eom_membership m
+         JOIN eoo_org o ON o.eoo_id = m.eom_org_id
+        WHERE o.eoo_plan = 'operator'
+          AND o.eoo_id <> $1::text::uuid) AS memberships_in_debris_orgs,
+      (SELECT count(*)
+         FROM eoc_credential c
+        WHERE NOT EXISTS (
+                SELECT 1 FROM eou_user u WHERE u.eou_credential_id = c.eoc_id
+              )) AS credentials_without_user
+    """
+
+    # READ ONLY makes the guarantee structural: even a future edit that adds a
+    # write to this function fails here instead of changing a production row.
+    {:ok, %{rows: [[orgs, users, memberships, credentials]]}} =
+      repo.transaction(fn ->
+        Ecto.Adapters.SQL.query!(repo, "SET TRANSACTION READ ONLY")
+        Ecto.Adapters.SQL.query!(repo, sql, [operator_org_id])
+      end)
+
+    %{
+      debris_orgs: orgs,
+      users_in_debris_orgs: users,
+      memberships_in_debris_orgs: memberships,
+      credentials_without_user: credentials
+    }
+  end
+end
