@@ -29,7 +29,16 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
 
     report = count_debris!(Samenerp.Repo, Samenerp.Seeds.operator_org_id())
 
-    Mix.shell().info("""
+    Mix.shell().info(format_report(report))
+  end
+
+  @doc """
+  Render a counts map as the report text. Pure, so the report format is testable
+  without starting an application.
+  """
+  @spec format_report(map()) :: String.t()
+  def format_report(report) do
+    """
 
     Seed debris report (read-only, nothing changed)
 
@@ -37,7 +46,7 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
       users in those orgs                         : #{report.users_in_debris_orgs}
       memberships in those orgs                   : #{report.memberships_in_debris_orgs}
       credentials with no user                    : #{report.credentials_without_user}
-    """)
+    """
   end
 
   @doc """
@@ -71,11 +80,11 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
 
     run = fn -> Ecto.Adapters.SQL.query!(repo, sql, [operator_org_id]) end
 
-    # READ ONLY makes the guarantee structural: even a future edit that adds a
-    # write to this function fails here instead of changing a production row.
-    # A caller that already owns a transaction (the Ecto sandbox in tests) cannot
-    # switch it to READ ONLY after its first statement, so there the query runs as
-    # the same plain SELECT on that caller's connection.
+    # READ ONLY makes the guarantee structural for the task's own connection: a
+    # write added to this function fails there instead of changing a production
+    # row. A caller that owns a transaction (`Repo.transaction` around this call)
+    # cannot be switched to READ ONLY after its first statement, so there the
+    # same single SELECT runs on the caller's connection.
     result =
       if repo.in_transaction?() do
         run.()

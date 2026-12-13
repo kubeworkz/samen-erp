@@ -4,16 +4,16 @@ defmodule Samenerp.SeedDebrisTaskTest do
 
   The test plants the exact debris shapes the old seeder left behind — an
   operator-plan org off the well-known id, a user and a membership pointing at
-  it, and a credential no user references — asserts the task prints NONZERO
-  counts, removes only those rows, and asserts the task prints zero again.
+  it, and a credential no user references — asserts the report renders NONZERO
+  counts, removes only those rows, and asserts the report renders zero again.
 
   The debris lives in this test's Ecto sandbox transaction and nothing else:
   the rows are inserted and deleted here, and the sandbox rolls the transaction
-  back at the end. No other test's rows are touched.
+  back at the end. The test calls the task's counting query and its pure report
+  formatter directly; it does not run the Mix task, so it starts nothing and
+  captures no IO inside the suite.
   """
   use Samenerp.DataCase, async: false
-
-  import ExUnit.CaptureIO
 
   alias Mix.Tasks.Samenerp.SeedDebris
   alias Samenerp.Repo
@@ -38,30 +38,35 @@ defmodule Samenerp.SeedDebrisTaskTest do
 
     insert_debris!()
 
-    assert %{
+    report =
+      SeedDebris.count_debris!(Repo, well_known)
+
+    assert report == %{
              debris_orgs: 1,
              users_in_debris_orgs: 1,
              memberships_in_debris_orgs: 1,
              credentials_without_user: 1
-           } = SeedDebris.count_debris!(Repo, well_known)
+           }
 
-    output = capture_io(fn -> SeedDebris.run([]) end)
+    text = SeedDebris.format_report(report)
 
-    assert output =~ "operator-plan orgs not on the well-known id : 1"
-    assert output =~ "users in those orgs                         : 1"
-    assert output =~ "memberships in those orgs                   : 1"
-    assert output =~ "credentials with no user                    : 1"
+    assert text =~ "operator-plan orgs not on the well-known id : 1"
+    assert text =~ "users in those orgs                         : 1"
+    assert text =~ "memberships in those orgs                   : 1"
+    assert text =~ "credentials with no user                    : 1"
 
     remove_debris!()
 
-    assert SeedDebris.count_debris!(Repo, well_known) == @zero
+    report = SeedDebris.count_debris!(Repo, well_known)
 
-    output = capture_io(fn -> SeedDebris.run([]) end)
+    assert report == @zero
 
-    assert output =~ "operator-plan orgs not on the well-known id : 0"
-    assert output =~ "users in those orgs                         : 0"
-    assert output =~ "memberships in those orgs                   : 0"
-    assert output =~ "credentials with no user                    : 0"
+    text = SeedDebris.format_report(report)
+
+    assert text =~ "operator-plan orgs not on the well-known id : 0"
+    assert text =~ "users in those orgs                         : 0"
+    assert text =~ "memberships in those orgs                   : 0"
+    assert text =~ "credentials with no user                    : 0"
   end
 
   defp insert_debris! do
