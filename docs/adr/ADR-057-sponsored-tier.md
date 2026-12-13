@@ -1,22 +1,18 @@
 # ADR-057 — The sponsored tier: one shell slot decided at mount, one strip, and a flag that
 # starts OFF
 
-- **Status:** **ACCEPTED (2026-12-02); BUILT DARK (2026-12-03); ON IN SAMENERP (since
-  2026-12-11).** The mechanism is built (`Samen.Ads`, `Samen.UI.AdSlot`, and the mount hook the
-  tenant wrapper attaches — steps 1–7, gates `442–451`). The library still ships dark: its own
-  `config/config.exs` has the empty permit-list with no entitlement resource, so nothing is served
-  anywhere by default. Samenerp is the first host to switch it on: its config names one surface
-  (`Samen.Web.CRM.ContactsLive`) with its Billing `Entitlement`, the flag cache DB seam is wired
-  (`Samen.FeatureFlags.Cache` reads `Samenerp.Primitives.FeatureFlag`), and the
-  `ads.server_enabled` row has been **ON since 2026-12-11** (rollout 100, stage `ga`, no target
-  rules). The sponsor strip therefore serves on the CRM contacts surface for a signed-in session,
-  and `Samen.Ads.decide/1` returns the `samen-house` creative there. The §"Dark launch" section
-  records the two operator acts and what the switch does **not** do; the gate that proves the
-  shipped default is dark (`Samen.Web.AdsDarkLaunchTest`, refuted by `451`) still passes. Nothing
-  is measured (D11) and nothing is billable. **§1 (the honest assessment) remains the ratification
-  test**: the build does not ratify the idea, and turning it on is the act that does. (Filed
-  2026-12-02 as design-only on the ADR-052/053/056 precedent; this status line supersedes that, not
-  a new record.)
+- **Status:** **ACCEPTED (2026-12-02); BUILT DARK (2026-12-03); ON IN SAMENERP (2026-12-11).** The
+  mechanism is built (`Samen.Ads`, `Samen.UI.AdSlot`, and the mount hook — steps 1–7, gates
+  `442–451`). The library still ships dark: `sponsors: %{}` and `entitlement: nil`, so nothing is
+  served by default. Samenerp turned it on: its `ads.server_enabled` row has been ON since
+  2026-12-11 (rollout 100, stage `ga`, no target rules), its config names one surface with its
+  Billing `Entitlement`, and the flag cache seam is wired. A live probe of the deployed release read
+  that row through `Samen.FeatureFlags.Cache`, evaluated the flag ON, and got the `samen-house`
+  sponsor from `Samen.Ads.decide/1` for the CRM contacts surface. The rendered strip in a session
+  was not verified. §"Dark launch" records the operator acts and the limits. Nothing is measured
+  (D11) and nothing is billable. **§1 remains the ratification test**: the build does not ratify
+  the idea, and turning it on is the act that does. (Filed 2026-12-02 as design-only on the
+  ADR-052/053/056 precedent; this status line supersedes that, not a new record.)
 - **Date:** 2026-12-02
 - **Deciders:** the operator (asked for the design; then asked for it to be pressure-tested and cut
   down to the smallest workable shape). No decision here is ratified.
@@ -427,14 +423,14 @@ turned off — a data change, not a deploy, and it can precede the sponsor entry
 act measures anything, and neither creates a revenue mechanism: the unit is one fixed creative per
 surface, changed by deploy (D11).
 
-**Switched on — samenerp (2026-12-11).** The first host to take both acts is samenerp: its
-`config/config.exs` names `Samen.Web.CRM.ContactsLive` with `Samenerp.Billing.Entitlement`, its
-`Samen.FeatureFlags.Cache` seam is wired to `Samenerp.Primitives.FeatureFlag`, and its
-`ads.server_enabled` row (rollout 100, stage `ga`, no target rules) has been enabled since
-2026-12-11. On that host the cache reads the row, evaluation answers ON for every org, and
-`Samen.Ads.decide/1` returns the `samen-house` sponsor for the CRM contacts surface, so the strip
-serves there to a signed-in session. The library default above is unchanged: this is a host act,
-not a library change.
+**Switched on — samenerp (2026-12-11), as far as the live probes go.** On that host a probe of the
+deployed release read `ads.server_enabled` through `Samen.FeatureFlags.Cache` (enabled, rollout
+100, stage `ga`), `evaluate/2` answered ON for the orgs tested (no target rules), and
+`Samen.Ads.decide/1` returned the `samen-house` sponsor for `Samen.Web.CRM.ContactsLive`.
+`Samen.Ads.enabled?/2` with no entitlement mount answered `{:error, :no_entitlement_mount}`, and no
+org is `:ad_free`. **Not verified:** the rendered strip in a signed-in session, the mount hook
+firing in that session, the live node's own ETS copy, and a kill switch flip (a production data
+write). The library default above is unchanged: this is a host act, not a library change.
 
 **What the dark launch deliberately does not prove:** that a sponsor is signed (§1(a)), that the
 CPMs work (§1(b)), or that anyone will look at the strip. Those are business facts, not gates, and

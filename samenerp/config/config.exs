@@ -205,9 +205,10 @@ config :samen_core, Samen.FeatureFlags.Cache, flag_module: Samenerp.Primitives.F
 # ON SINCE 2026-12-11: `ads.server_enabled` is an ADR-020 flag ROW, and this host's row in
 # `eff_feature_flag` is enabled (rollout 100, stage `ga`, no target rules), so every org
 # evaluates it ON. With these two lines and the `Samen.FeatureFlags.Cache` seam above, the
-# strip serves on the CRM contacts surface. Turning it off is an operator act on the audited
-# flag surface — a DATA change that needs no deploy, never a config edit and never a hand
-# insert.
+# cache reads the row and `Samen.Ads.decide/1` returns the sponsor for the CRM contacts
+# surface; the rendered strip in a session was NOT verified. Turning it off is an operator
+# act on the audited flag surface — a DATA change that needs no deploy, never a config edit
+# and never a hand insert.
 config :samen_core, :ads,
   entitlement: Samenerp.Billing.Entitlement,
   sponsors: %{
