@@ -33,6 +33,51 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
   caller's transaction (which the sandbox rolls back) decides what may happen.
 
   No ids, emails or other values are printed — only counts.
+
+  ## Checking production
+
+  This task needs Mix, and a release image has none (`Mix available: false` in
+  the container), so the task cannot run on the host. The release does ship its
+  module, but the only way to reach it there is to boot the application — the
+  write paths this task exists to avoid.
+
+  For production, run the same four counts as one read-only query. Write this
+  to `/tmp/seed_debris_readonly.sql`:
+
+      BEGIN READ ONLY;
+
+      SELECT
+        (SELECT count(*) FROM eoo_org
+          WHERE eoo_plan = 'operator'
+            AND eoo_id <> '0f000000-0000-4000-8000-0000000000aa'::uuid) AS debris_orgs,
+        (SELECT count(*) FROM eou_user u
+           JOIN eoo_org o ON o.eoo_id = u.eou_org_id
+          WHERE o.eoo_plan = 'operator'
+            AND o.eoo_id <> '0f000000-0000-4000-8000-0000000000aa'::uuid)
+          AS users_in_debris_orgs,
+        (SELECT count(*) FROM eom_membership m
+           JOIN eoo_org o ON o.eoo_id = m.eom_org_id
+          WHERE o.eoo_plan = 'operator'
+            AND o.eoo_id <> '0f000000-0000-4000-8000-0000000000aa'::uuid)
+          AS memberships_in_debris_orgs,
+        (SELECT count(*) FROM eoc_credential c
+          WHERE NOT EXISTS (
+                  SELECT 1 FROM eou_user u WHERE u.eou_credential_id = c.eoc_id
+                )) AS credentials_without_user;
+
+      COMMIT;
+
+  Then copy it to the host and run it in the database container:
+
+      scp /tmp/seed_debris_readonly.sql ubuntu@65.109.232.89:/tmp/
+      ssh ubuntu@65.109.232.89 \
+        'docker cp /tmp/seed_debris_readonly.sql samenerp-db-1:/tmp/ && \
+         docker exec samenerp-db-1 psql -U postgres -d samenerp \
+           -v ON_ERROR_STOP=1 -f /tmp/seed_debris_readonly.sql'
+
+  The server prints `BEGIN`, the row of four counts, then `COMMIT`; every count
+  should be 0. Delete the file from the host and the container afterwards. A
+  number that is not 0 needs a look before anything is deleted.
   """
 
   use Mix.Task
