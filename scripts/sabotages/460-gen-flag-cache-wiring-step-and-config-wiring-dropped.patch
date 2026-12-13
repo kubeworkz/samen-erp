@@ -1,0 +1,61 @@
+# SABOTAGE: flag-cache-wiring in the generator (ADR-020 §3.3) — the emitted gate and its
+# wiring are dropped from the generated app. Both ci.sh templates stop running
+# `mix samen.verify.flag_cache_wiring`, and `config_exs_web.eex` stops emitting
+# `config :samen_core, Samen.FeatureFlags.Cache, flag_module: <App>.Primitives.FeatureFlag`.
+# A generated web app mounts the Primitives scope, so it owns the FeatureFlag rows the
+# operator flag admin edits; without the wiring every `evaluate/2` fails SAFE to OFF — the
+# admin shows a flag ON and no surface reads it (the samenerp gap, 2026-12-11) — and with no
+# emitted step nothing in the adopter's build says a word. That is the leverage claim this
+# sabotage refutes: "generated apps get the reference verticals' enforcement by construction".
+# The flip is asserted on the RENDERED output, not on the golden files, so re-capturing the
+# four web goldens after the drop still fails the named guard; the byte-golden test fails
+# alongside as drift evidence. Reverts byte-exact.
+# APP: samen_core
+# TEST_FILES: test/templates_parity_test.exs
+# MUST_FAIL: every generated web ci.sh runs samen.verify.flag_cache_wiring (ADR-020 gate parity)
+diff --git a/samen_core/priv/templates/ci_sh.eex b/samen_core/priv/templates/ci_sh.eex
+index ec694eca..f029f040 100644
+--- a/samen_core/priv/templates/ci_sh.eex
++++ b/samen_core/priv/templates/ci_sh.eex
+@@ -122,7 +122,7 @@ echo "    PASSED"
+ echo "--- step 15/18: mix samen.verify.aggregate_privacy"
+ mix samen.verify.aggregate_privacy
+ echo "    PASSED"
+-<%= analytics_producer_step %><%= flag_cache_wiring_step %>
++<%= analytics_producer_step %>
+ # ai_prompt_masking (ADR-043 §3.4, T65 INV-7 no-PII-egress structural gate): (b) no
+ # vault-routed field is embeddable (grants never unlock embedding, §7.2); (c) no managed
+ # Prompt template body embeds a `vt_` vault token (§7.5). This app inherits the runtime
+diff --git a/samen_core/priv/templates/ci_sh_api.eex b/samen_core/priv/templates/ci_sh_api.eex
+index aa6296c5..8a53d1fe 100644
+--- a/samen_core/priv/templates/ci_sh_api.eex
++++ b/samen_core/priv/templates/ci_sh_api.eex
+@@ -122,7 +122,7 @@ echo "    PASSED"
+ echo "--- step 15/19: mix samen.verify.aggregate_privacy"
+ mix samen.verify.aggregate_privacy
+ echo "    PASSED"
+-<%= analytics_producer_step_api %><%= flag_cache_wiring_step_api %>
++<%= analytics_producer_step_api %>
+ # C6 api_contract structural-break check (WS-D D3): the committed api_contract.v1.json
+ # pins the /api/v1 routes + the deny-by-default `show_fields` allowlist. Deleting an
+ # exposed field / dropping a route is an UN-VERSIONED break — the gate flips.
+diff --git a/samen_core/priv/templates/config_exs_web.eex b/samen_core/priv/templates/config_exs_web.eex
+index 1786288d..a4371831 100644
+--- a/samen_core/priv/templates/config_exs_web.eex
++++ b/samen_core/priv/templates/config_exs_web.eex
+@@ -110,15 +110,6 @@ config :samen_core, Samen.Notifications.Engine,
+ 
+ config :samen_web, Samen.Web.Notifications.PubSubBroadcaster, pubsub: <%= module %>.PubSub
+ 
+-# ADR-020 §3.3 — the flag ENGINE reads its DB seam from THIS app env, not from
+-# `Samen.FeatureFlags`. The Primitives mount above owns the FeatureFlag rows the operator
+-# flag admin edits; without `flag_module` every `evaluate/2` fails SAFE to OFF, so the admin
+-# shows a flag ON and no surface ever reads it (samenerp, 2026-12-11 — the row existed, the
+-# admin rendered it enabled, and every page served nothing). `mix
+-# samen.verify.flag_cache_wiring` fails the build if this line ever goes missing.
+-config :samen_core, Samen.FeatureFlags.Cache,
+-  flag_module: <%= module %>.Primitives.FeatureFlag
+-
+ config :phoenix, :json_library, Jason
+ 
+ # WS-D D5 observability (ADR-022): OTel-Ecto records the SQL statement into trace
