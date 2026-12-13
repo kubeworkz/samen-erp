@@ -13,6 +13,12 @@ config :samenerp, Samenerp.Repo,
 
 config :logger, level: :warning
 
+# Test-only seeded-admin password. `Samenerp.Seeds` deliberately ships NO default
+# password (a published default is a public credential), so the suites that call
+# `ensure_admin!/0` without one take it from here. Test config only — no release
+# config sets this key.
+config :samenerp, seed_admin_password: "samenerp-test-admin-password"
+
 # Test-only payroll opt-in: the host suite exercises the reference importer
 # against THIS host's journal/migration and the durable PayrollImport record.
 # The four core modules are intentional; the kernel boot guard refuses a

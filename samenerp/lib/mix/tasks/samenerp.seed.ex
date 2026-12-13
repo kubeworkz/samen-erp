@@ -10,14 +10,16 @@ defmodule Mix.Tasks.Samenerp.Seed do
 
       mix samenerp.seed
 
-  With custom credentials:
+  Pass the admin password yourself — there is no default password:
 
-      mix samenerp.seed --email admin@mycompany.com --password mypassword
+      mix samenerp.seed --email admin@mycompany.com --password 'a-strong-password'
 
   Options:
 
       --email       Admin email (default: admin@samenerp.kubeworkz.io)
-      --password    Admin password (default: changeme123456)
+      --password    Admin password. Required on a fresh DB. When omitted, the seeder
+                    takes `config :samenerp, :seed_admin_password` or
+                    `SAMENERP_ADMIN_PASSWORD`, and raises if neither is set.
       --first-name  Admin first name (default: Admin)
       --last-name   Admin last name (default: User)
 
@@ -52,11 +54,9 @@ defmodule Mix.Tasks.Samenerp.Seed do
         You can now log in at:
           https://samenerp.kubeworkz.io/login
 
-        Default credentials:
+        Admin sign-in:
           Email:    #{opts[:email] || "admin@samenerp.kubeworkz.io"}
-          Password: #{opts[:password] || "changeme123456"}
-
-        ⚠️  Change the default password after first login!
+          Password: #{opts[:password] || "(from config :samenerp, :seed_admin_password / SAMENERP_ADMIN_PASSWORD)"}
 
         The admin account has access to the operator control plane at:
           https://samenerp.kubeworkz.io/operator/accounts

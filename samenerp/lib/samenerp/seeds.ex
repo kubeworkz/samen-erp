@@ -28,12 +28,39 @@ defmodule Samenerp.Seeds do
   @operator_org_id "0f000000-0000-4000-8000-0000000000aa"
   @ap_policy_kind "ap_invoice:approve"
 
-  # The seeded operator admin's defaults (`seed!/0,1` and `ensure_admin!/1`).
+  # The seeded operator admin's default email (`seed!/0,1` and `ensure_admin!/1`).
+  # There is deliberately NO default password: a password shipped in the source is a
+  # published credential (the old `changeme123456` was exactly that). A caller must pass
+  # `:password` or configure `default_password!/0`, or the seeder raises.
   @default_email "admin@samenerp.kubeworkz.io"
-  @default_password "changeme123456"
 
   @doc "The well-known operator org id."
   def operator_org_id, do: @operator_org_id
+
+  @doc """
+  The password a fresh admin is minted with when the caller passes none:
+  `config :samenerp, seed_admin_password: "…"` or the `SAMENERP_ADMIN_PASSWORD` env var.
+
+  Raises when neither is set. The seeder has no fallback password on purpose — a
+  default that ships in the source is a public credential, which is what
+  `changeme123456` had become by the time it was removed.
+  """
+  @spec default_password!() :: String.t()
+  def default_password! do
+    Application.get_env(:samenerp, :seed_admin_password) ||
+      System.get_env("SAMENERP_ADMIN_PASSWORD") ||
+      raise """
+      No seeded-admin password configured.
+
+      Pass one explicitly:
+
+          mix samenerp.seed --password '<password>'
+          Samenerp.Seeds.seed!(password: "<password>")
+
+      or set config `:samenerp, :seed_admin_password` / env `SAMENERP_ADMIN_PASSWORD`.
+      There is no default: a password shipped in the source is a public credential.
+      """
+  end
 
   # -- WS-D D4 dev-data seeds (AC-G4-4) -------------------------------------
   #
@@ -502,7 +529,8 @@ defmodule Samenerp.Seeds do
 
   ## Options
     * `:email` — admin email (default: "admin@samenerp.kubeworkz.io")
-    * `:password` — admin password (default: "changeme123456")
+    * `:password` — admin password. Required on a fresh DB; when omitted it comes from
+      `default_password!/0` (config/env), which raises if that is unset too.
     * `:first_name` — admin first name (default: "Admin")
     * `:last_name` — admin last name (default: "User")
   """
@@ -564,7 +592,6 @@ defmodule Samenerp.Seeds do
     Application.ensure_all_started(:samenerp)
 
     email = Keyword.get(opts, :email, @default_email)
-    password = Keyword.get(opts, :password, @default_password)
     first_name = Keyword.get(opts, :first_name, "Admin")
     last_name = Keyword.get(opts, :last_name, "User")
 
@@ -573,8 +600,12 @@ defmodule Samenerp.Seeds do
 
     credential =
       case find_credential(bidx) do
-        [cred] -> cred
-        [] -> create_user_and_credential(org, email, password, first_name, last_name) |> elem(1)
+        [cred] ->
+          cred
+
+        [] ->
+          password = Keyword.get(opts, :password) || default_password!()
+          create_user_and_credential(org, email, password, first_name, last_name) |> elem(1)
       end
 
     user = ensure_admin_user(org, credential, email, first_name, last_name)
@@ -595,7 +626,7 @@ defmodule Samenerp.Seeds do
 
   defp seed_operator_org_and_admin(opts \\ []) do
     email = Keyword.get(opts, :email, @default_email)
-    password = Keyword.get(opts, :password, @default_password)
+    password = Keyword.get(opts, :password) || default_password!()
     first_name = Keyword.get(opts, :first_name, "Admin")
     last_name = Keyword.get(opts, :last_name, "User")
 
@@ -608,33 +639,60 @@ defmodule Samenerp.Seeds do
     %{org: org, user: user, credential: credential}
   end
 
+  # The operator org is ALWAYS created under its well-known id.
+  #
+  # This used to keep a `rescue` that "fell back to plain create" when forcing the id
+  # failed. That fallback is the debris bug: it wrote a row with a generated id and
+  # `org_id: nil`, the next boot could not find the operator org by its id, and the
+  # seeder made ANOTHER one (16 duplicates on production, 2026-09-21 → 09-23). An org
+  # without the well-known id cannot resolve its config, so creating one is never a
+  # valid recovery. Fail instead, or reuse the row that already exists.
   defp create_operator_org do
     case Op.Org
          |> Ash.Query.filter(id == ^@operator_org_id)
-         |> Ash.read(authorize?: false) do
-      {:ok, [org]} ->
+         |> Ash.read_one(authorize?: false) do
+      {:ok, nil} ->
+        create_operator_org!()
+
+      {:ok, org} ->
         org
 
-      {:ok, []} ->
-        Op.Org
-        |> Ash.Changeset.for_create(
-          :create,
-          %{name: "Samen ERP", plan: "operator", org_id: @operator_org_id, slug: "samenerp"},
-          authorize?: false
-        )
-        |> Ash.Changeset.force_change_attribute(:id, @operator_org_id)
-        |> Ash.create!()
+      {:error, reason} ->
+        raise "could not read the operator org #{@operator_org_id}: #{inspect(reason)}"
     end
-  rescue
-    # force_change_attribute may fail on some Ash versions — fall back to plain create
-    _ ->
+  end
+
+  defp create_operator_org! do
+    org =
       Op.Org
       |> Ash.Changeset.for_create(
         :create,
-        %{name: "Samen ERP", plan: "operator", slug: "samenerp"},
+        %{name: "Samen ERP", plan: "operator", org_id: @operator_org_id, slug: "samenerp"},
         authorize?: false
       )
+      |> Ash.Changeset.force_change_attribute(:id, @operator_org_id)
       |> Ash.create!()
+
+    ensure_operator_org_id!(org)
+  rescue
+    # Two boots can race for the same row. The unique id makes the loser reuse the
+    # winner's row — never mint a second operator org.
+    error in Ash.Error.Invalid ->
+      case Op.Org
+           |> Ash.Query.filter(id == ^@operator_org_id)
+           |> Ash.read_one(authorize?: false) do
+        {:ok, %{} = org} -> ensure_operator_org_id!(org)
+        _ -> reraise error, __STACKTRACE__
+      end
+  end
+
+  defp ensure_operator_org_id!(org) do
+    if to_string(org.id) == @operator_org_id do
+      org
+    else
+      raise "seeded operator org has id #{inspect(org.id)}, expected #{@operator_org_id} — " <>
+              "a generated id here is the duplicate-operator-org bug this seeder must not repeat"
+    end
   end
 
   defp create_admin_user(org, email, password, first_name, last_name) do

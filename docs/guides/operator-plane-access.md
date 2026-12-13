@@ -268,13 +268,15 @@ Driftwood, pawchart and samenerp all mount `samen_auth_routes` (the ADR-035 iden
   credential and prints them:
 
   ```
-  mix samenerp.seed
+  mix samenerp.seed --password '<choose one>'
   # Email:    admin@samenerp.kubeworkz.io
-  # Password: changeme123456
+  # Password: (the one you passed)
   ```
 
-  Then browse `http://localhost:4050/login`, sign in, and open `/operator/accounts`. Pass
-  `--email … --password …` to seed your own. `Samenerp.OperatorAuthz.resolve_role/2` maps the
+  There is **no default password** — the old `changeme123456` was a public credential. Pass
+  `--password …` (or `--email … --password …`), or set `SAMENERP_ADMIN_PASSWORD`; the seeder
+  raises instead of minting a guessable account. Then browse `http://localhost:4050/login`,
+  sign in, and open `/operator/accounts`. `Samenerp.OperatorAuthz.resolve_role/2` maps the
   operator-org **Membership** role to the operator role (`:owner → :operator_admin`,
   `:admin → :operator_support`, `:member → :operator_readonly`, no membership → denied).
 - **driftwood and pawchart do not ship a workable local password on purpose.** Driftwood's
