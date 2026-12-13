@@ -12,9 +12,27 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
     * memberships whose `org_id` points at one of those orgs,
     * credentials that no user references.
 
-  The task changes nothing. It opens a `READ ONLY` transaction and runs one
-  `SELECT`; the database refuses any write. No ids, emails or other values are
-  printed — only counts.
+  ## What starts, and what does not
+
+  The task starts the config and the repo, and nothing else. It deliberately
+  does NOT run `app.start`: that starts `Samenerp.Application`, whose repo
+  children are Oban (cron and the pruner) and the audit-partition
+  roll-forward — jobs that write. Here the database libraries and
+  `Samenerp.Repo` start, so those jobs have no process and cannot run.
+
+  ## What the read-only transaction guarantees
+
+  The task changes nothing. Its single statement is a `SELECT`, and the task
+  opens its own transaction with `SET TRANSACTION READ ONLY`, so the database
+  refuses any write added to that block.
+
+  That switch works only on a connection that has run no statement yet in its
+  transaction. A caller that already owns a transaction — the Ecto sandbox in
+  the test suite — cannot be switched to read-only by a later statement, so
+  there the same single `SELECT` runs on the caller's connection and the
+  caller's transaction (which the sandbox rolls back) decides what may happen.
+
+  No ids, emails or other values are printed — only counts.
   """
 
   use Mix.Task
@@ -25,11 +43,30 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
       Mix.raise("mix samenerp.seed_debris takes no arguments, got: #{inspect(args)}")
     end
 
-    Mix.Task.run("app.start")
+    start_repo!()
 
     report = count_debris!(Samenerp.Repo, Samenerp.Seeds.operator_org_id())
 
     Mix.shell().info(format_report(report))
+  end
+
+  # Load the config, start the database libraries, then start the repo module —
+  # and stop there. `Mix.Task.run("app.start")` would start Samenerp.Application,
+  # which starts Oban (cron + pruner) and the audit-partition roll-forward: the
+  # scheduled write paths. They are not started here, so this task cannot reach
+  # them.
+  defp start_repo! do
+    Mix.Task.run("app.config")
+
+    for app <- [:ecto_sql, :postgrex] do
+      {:ok, _} = Application.ensure_all_started(app)
+    end
+
+    case Samenerp.Repo.start_link() do
+      {:ok, _pid} -> :ok
+      {:error, {:already_started, _pid}} -> :ok
+      {:error, reason} -> Mix.raise("could not start Samenerp.Repo: #{inspect(reason)}")
+    end
   end
 
   @doc """
@@ -50,8 +87,8 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
   end
 
   @doc """
-  Count the debris rows with ONE read-only query. Exposed for the task and for
-  tests; it never writes.
+  Count the debris rows with ONE query. Exposed for the task and for tests; it
+  never writes.
   """
   @spec count_debris!(module(), String.t()) :: map()
   def count_debris!(repo, operator_org_id) do
@@ -80,11 +117,13 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
 
     run = fn -> Ecto.Adapters.SQL.query!(repo, sql, [operator_org_id]) end
 
-    # READ ONLY makes the guarantee structural for the task's own connection: a
-    # write added to this function fails there instead of changing a production
-    # row. A caller that owns a transaction (`Repo.transaction` around this call)
-    # cannot be switched to READ ONLY after its first statement, so there the
-    # same single SELECT runs on the caller's connection.
+    # READ ONLY makes the guarantee structural for a connection the task opens
+    # itself: a write added to this function fails on the server instead of
+    # changing a row. The switch works only before the transaction's first
+    # statement, so when a caller already owns a transaction (`Repo.transaction`
+    # around this call, or the Ecto sandbox in tests) it cannot be applied — the
+    # same single SELECT then runs on the caller's connection, and that caller's
+    # transaction decides what may happen.
     result =
       if repo.in_transaction?() do
         run.()
