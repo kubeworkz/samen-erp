@@ -69,13 +69,27 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
               )) AS credentials_without_user
     """
 
+    run = fn -> Ecto.Adapters.SQL.query!(repo, sql, [operator_org_id]) end
+
     # READ ONLY makes the guarantee structural: even a future edit that adds a
     # write to this function fails here instead of changing a production row.
-    {:ok, %{rows: [[orgs, users, memberships, credentials]]}} =
-      repo.transaction(fn ->
-        Ecto.Adapters.SQL.query!(repo, "SET TRANSACTION READ ONLY")
-        Ecto.Adapters.SQL.query!(repo, sql, [operator_org_id])
-      end)
+    # A caller that already owns a transaction (the Ecto sandbox in tests) cannot
+    # switch it to READ ONLY after its first statement, so there the query runs as
+    # the same plain SELECT on that caller's connection.
+    result =
+      if repo.in_transaction?() do
+        run.()
+      else
+        {:ok, result} =
+          repo.transaction(fn ->
+            Ecto.Adapters.SQL.query!(repo, "SET TRANSACTION READ ONLY")
+            run.()
+          end)
+
+        result
+      end
+
+    %{rows: [[orgs, users, memberships, credentials]]} = result
 
     %{
       debris_orgs: orgs,
