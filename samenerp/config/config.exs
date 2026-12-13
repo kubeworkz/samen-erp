@@ -186,8 +186,7 @@ config :samen_core, Samen.FeatureFlags, emit: {Samen.Analytics, :track}
 # reads them: a kill switch that cannot switch on, and a gate that cannot open. The key
 # is `Samen.FeatureFlags.Cache` (see `Cache.opt/2` — it reads THIS app env, not
 # `Samen.FeatureFlags`), and the module is the host's Primitives mount.
-config :samen_core, Samen.FeatureFlags.Cache,
-  flag_module: Samenerp.Primitives.FeatureFlag
+config :samen_core, Samen.FeatureFlags.Cache, flag_module: Samenerp.Primitives.FeatureFlag
 
 # ADR-057 (sponsored tier) — this host's sponsor PERMIT-LIST, exactly one surface
 # (`/crm/contacts`) with one first-party creative. An empty map is the shipped
@@ -203,9 +202,11 @@ config :samen_core, Samen.FeatureFlags.Cache,
 # and the repo the page's own mount carries — so a missing or partial wiring serves
 # NOTHING rather than assuming a paid customer is not ad-free.
 #
-# STILL DARK: `ads.server_enabled` is an ADR-020 flag ROW and no row exists yet, so an
-# unknown flag evaluates OFF and no page serves. Turning it on is an operator act on the
-# audited flag surface (`eff_feature_flag` here), never a config edit and never a hand
+# ON SINCE 2026-12-11: `ads.server_enabled` is an ADR-020 flag ROW, and this host's row in
+# `eff_feature_flag` is enabled (rollout 100, stage `ga`, no target rules), so every org
+# evaluates it ON. With these two lines and the `Samen.FeatureFlags.Cache` seam above, the
+# strip serves on the CRM contacts surface. Turning it off is an operator act on the audited
+# flag surface — a DATA change that needs no deploy, never a config edit and never a hand
 # insert.
 config :samen_core, :ads,
   entitlement: Samenerp.Billing.Entitlement,
