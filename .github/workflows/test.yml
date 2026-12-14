@@ -18,8 +18,13 @@ env:
   PGPORT: "5432"
   PGUSER: runner
 
+# ONE RUN PER PUSH TO MAIN, as ci.yml now does. A group keyed on the ref alone let the next
+# push to main drop the run it found (cancel-in-progress: true), so a queued suite never
+# reported: 77c0bcea's Test Suites went to "cancelled" when 4283317e landed. A push to main
+# carries github.run_id, so its run shares a group with nothing. Every other push still
+# cancels its own older run on that branch, which is what keeps a feature branch cheap.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && github.run_id || 'shared' }}
   cancel-in-progress: true
 
 jobs:
