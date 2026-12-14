@@ -9,12 +9,19 @@
 #
 #   scripts/check-seed-debris.sh            # from an operator machine: over ssh
 #   scripts/check-seed-debris.sh --local    # ON the server: through docker exec
+#   scripts/check-seed-debris.sh --self-test  # no database: prove it can report a failure
 #
 # BOTH MODES SEND THE SAME SQL. --local exists because a workflow dispatch runs
 # scripts/deploy-prod.sh on the server, where there is no ssh hop to make (the
 # database container is on the same host), and because the server cannot ssh to
 # itself. scripts/deploy-prod.sh calls `--local` before the swap, so a dispatch
 # and an operator deploy are gated by one query, not two copies of it.
+#
+# THIS SCRIPT OWNS THE PARSING. It reads the count row out of the psql table it
+# prints and turns it into an exit status; no caller parses that table. A deploy
+# gate runs `--self-test` first and refuses a script whose self-test does not
+# exit 1: a script that predates that (c1bbb281 and earlier) always exits 0, so
+# its exit alone could not gate anything.
 #
 # Exit status, so a cron job or a CI step can use it as a gate:
 #   0  every count is 0
@@ -38,10 +45,15 @@ usage() {
 }
 
 LOCAL=0
+SELF_TEST=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --local)
       LOCAL=1
+      shift
+      ;;
+    --self-test)
+      SELF_TEST=1
       shift
       ;;
     -h | --help)
@@ -60,6 +72,24 @@ DB_CONTAINER="${DB_CONTAINER:-samenerp-db-1}"
 DB_NAME="${DB_NAME:-samenerp}"
 DB_USER="${DB_USER:-postgres}"
 OPERATOR_ORG_ID="${OPERATOR_ORG_ID:-0f000000-0000-4000-8000-0000000000aa}"
+
+# The ONLY parser of the count table: sum the numbers in the data row, which is
+# the line under the dashed separator. Prints the sum, prints nothing when the
+# row cannot be read. Every caller below goes through this, --self-test included,
+# so a change to the table format is made in one place and proven there.
+sum_counts() {
+  printf '%s\n' "$1" | awk '
+    /^-+(\+-+)+$/ {
+      getline
+      if ($0 !~ /^[0-9 |]+$/) exit 1
+      total = 0
+      n = split($0, field, /[^0-9]+/)
+      for (i = 1; i <= n; i++) total += field[i]
+      print total
+      exit
+    }
+  '
+}
 
 SQL="$(cat <<SQL
 BEGIN READ ONLY;
@@ -89,52 +119,55 @@ COMMIT;
 SQL
 )"
 
-# The SQL travels on stdin in both modes, so nothing is written to the host or
-# the container. The output is kept so the counts can be checked without a
-# second query.
-set +e
-if [ "$LOCAL" -eq 1 ]; then
-  OUTPUT="$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" \
-    -v ON_ERROR_STOP=1 -f - <<<"$SQL")"
-  RUN_STATUS=$?
+if [ "$SELF_TEST" -eq 1 ]; then
+  # A table with known debris, shaped like psql's output, fed through the same
+  # parser. A parser that works sums it to 3, which the tail below turns into
+  # exit 1 — the status a deploy gate insists on. No database is touched.
+  OUTPUT="$(cat <<'TABLE'
+BEGIN
+ debris_orgs | users_in_debris_orgs | memberships_in_debris_orgs | credentials_without_user
+-------------+----------------------+----------------------------+--------------------------
+           1 |                    1 |                          1 |                        0
+(1 row)
+
+COMMIT
+TABLE
+)"
+  printf '%s\n' "$OUTPUT"
 else
-  OUTPUT="$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
-    "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
-    <<<"$SQL")"
-  RUN_STATUS=$?
+  # The SQL travels on stdin in both modes, so nothing is written to the host or
+  # the container. The output is kept so the counts can be checked without a
+  # second query.
+  set +e
+  if [ "$LOCAL" -eq 1 ]; then
+    OUTPUT="$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" \
+      -v ON_ERROR_STOP=1 -f - <<<"$SQL")"
+    RUN_STATUS=$?
+  else
+    OUTPUT="$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
+      "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
+      <<<"$SQL")"
+    RUN_STATUS=$?
+  fi
+  set -e
+
+  printf '%s\n' "$OUTPUT"
+
+  if [ "$RUN_STATUS" -ne 0 ]; then
+    echo "check-seed-debris: the query did not run (exit $RUN_STATUS)" >&2
+    exit 2
+  fi
 fi
-set -e
 
-printf '%s\n' "$OUTPUT"
+DEBRIS_SUM="$(sum_counts "$OUTPUT")" || DEBRIS_SUM=""
 
-if [ "$RUN_STATUS" -ne 0 ]; then
-  echo "check-seed-debris: the query did not run (exit $RUN_STATUS)" >&2
-  exit 2
-fi
-
-# The counts are the row under the dashed separator of the single result set.
-ROW="$(printf '%s\n' "$OUTPUT" | awk '/^-+(\+-+)+$/ { getline; print; exit }')"
-
-if [ -z "$ROW" ]; then
+if [ -z "$DEBRIS_SUM" ]; then
   echo "check-seed-debris: could not read the counts from the output" >&2
   exit 2
 fi
 
-DEBRIS=0
-for VALUE in $(printf '%s\n' "$ROW" | tr '|' ' '); do
-  case "$VALUE" in
-    '' ) ;;
-    0 ) ;;
-    *[!0-9]* )
-      echo "check-seed-debris: unexpected count value: $VALUE" >&2
-      exit 2
-      ;;
-    * ) DEBRIS=$((DEBRIS + VALUE)) ;;
-  esac
-done
-
-if [ "$DEBRIS" -ne 0 ]; then
-  echo "check-seed-debris: FAIL — $DEBRIS row(s) in total are seed debris" >&2
+if [ "$DEBRIS_SUM" -ne 0 ]; then
+  echo "check-seed-debris: FAIL — $DEBRIS_SUM row(s) in total are seed debris" >&2
   exit 1
 fi
 

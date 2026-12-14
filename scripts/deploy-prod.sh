@@ -170,26 +170,19 @@ git -c advice.detachedHead=false reset --hard --quiet "$TARGET_SHA"
 DEBRIS_SCRIPT="$REPO/scripts/check-seed-debris.sh"
 [ -f "$DEBRIS_SCRIPT" ] \
   || die "scripts/check-seed-debris.sh is missing from $TARGET_SHORT — refusing to deploy without the debris gate"
+# The script parses its own table, so only its exit status is used here. A script that predates
+# c1bbb281 prints the counts and always exits 0, so its exit alone cannot gate: the --self-test
+# probe refuses it. The probe parses nothing and matches no text — the parser and the table format
+# live in that one script.
+SELFTEST_RC=0
+bash "$DEBRIS_SCRIPT" --self-test >/dev/null 2>&1 || SELFTEST_RC=$?
+[ "$SELFTEST_RC" -eq 1 ] \
+  || die "gate: scripts/check-seed-debris.sh in $TARGET_SHORT failed its --self-test (exit $SELFTEST_RC, want 1), so it cannot report a failure — nothing was built or swapped."
 log "gate: checking for seed debris (scripts/check-seed-debris.sh --local, read-only) ..."
 DEBRIS_RC=0
-DEBRIS_OUT="$(bash "$DEBRIS_SCRIPT" --local 2>&1)" || DEBRIS_RC=$?
-printf '%s\n' "$DEBRIS_OUT"
+bash "$DEBRIS_SCRIPT" --local || DEBRIS_RC=$?
 [ "$DEBRIS_RC" -eq 0 ] \
   || die "gate: seed-debris check FAILED (exit $DEBRIS_RC) — the counts above are not all 0; a deploy must not carry seed debris forward. Nothing was built or swapped."
-# A script that predates c1bbb281 prints the counts and always exits 0, so its exit alone cannot
-# gate. The four counts are read here as well, and their sum must be 0. No text of the script is
-# matched, so an edit to its wording or layout cannot break this.
-DEBRIS_SUM="$(printf '%s\n' "$DEBRIS_OUT" | awk '/^-+(\+-+)+$/ { getline; if ($0 !~ /^[0-9 |]+$/) { print "BAD"; exit } s = 0; n = split($0, f, /[^0-9]+/); for (i = 1; i <= n; i++) s += f[i]; print s; exit }')"
-case "$DEBRIS_SUM" in
-  '')
-    die "gate: could not read the counts from the check's output, so the deploy cannot confirm the database is clean — the script must print the count table. Nothing was built or swapped."
-    ;;
-  BAD)
-    die "gate: the count row holds something other than numbers, so the deploy cannot confirm the database is clean. Nothing was built or swapped."
-    ;;
-esac
-[ "$DEBRIS_SUM" -eq 0 ] \
-  || die "gate: the check printed $DEBRIS_SUM row(s) of seed debris and still exited 0, so it does not gate on its own counts — nothing was built or swapped. Read the counts above first."
 log "gate: no seed debris ✔ (the four counts above are all 0)"
 
 # ── 5. build (pre-swap: a failure here leaves the old container serving) ─────
