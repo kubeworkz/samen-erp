@@ -130,6 +130,102 @@ Additional operator tests (all green):
 
 ---
 
+## Live check — the act-as switcher lists only member orgs (2026-12-14, repeatable)
+
+What to prove: `POST /session/org/<id>` refuses a non-member org on an armed host, so the
+"Act as a tenant →" switcher must offer only orgs the signed-in operator belongs to, and no
+rows when the operator belongs to none. This is production data: keep the window short.
+
+1. **Record the baseline.** Note the two spine row counts, so you can prove you put them back:
+
+       docker exec samenerp-db-1 psql -U postgres -d samenerp -At \
+         -c "select (select count(*) from eou_user), (select count(*) from eom_membership);"
+
+2. **Sign in** at `/login` as the operator, then open `/operator/accounts`. Without a
+   membership the switcher shows only `← Samenerp Ops (operator)`.
+
+3. **Grant a temporary membership** for one tenant org. Read the operator's credential first:
+
+       select eou_id, eou_credential_id from eou_user where eou_org_id='0f000000-0000-4000-8000-0000000000aa';
+
+   Then run a script in the app container (the same write path the seeds use — `Op.User` in the
+   tenant org with `credential_id` forced, plus an `admin` `Op.Membership` for that row). Put
+   this in `grant.exs`:
+
+   ```elixir
+   require Ash.Query
+   {:ok, _} = Application.ensure_all_started(:samenerp)
+   alias Samenerp.Operator, as: Op
+
+   cred_id = "<eou_credential_id from above>"
+   org_id = "<tenant_org_id>"
+
+   user =
+     Op.User
+     |> Ash.Changeset.for_create(:create, %{org_id: org_id, handle: "Temp act-as check"},
+       authorize?: false)
+     |> Ash.Changeset.force_change_attribute(:credential_id, cred_id)
+     |> Ash.create!(authorize?: false)
+
+   membership =
+     Op.Membership
+     |> Ash.Changeset.for_create(:create, %{org_id: org_id, user_id: user.id, role: :admin},
+       authorize?: false)
+     |> Ash.create!(authorize?: false)
+
+   IO.puts("GRANT user_id=#{user.id} membership_id=#{membership.id}")
+   ```
+
+   A reference for the same shape (two rows, same-org `User` carrying the credential) is
+   `grant_tenant_membership!/2` in `samenerp/test/operator_act_as_erp_accounts_test.exs` —
+   the suite uses that helper to prove the armed act-as path.
+
+   Copy it over and run it:
+
+       docker cp grant.exs samenerp-app-1:/app/grant.exs
+       docker exec -e PHX_SERVER=false samenerp-app-1 \
+         /app/samenerp/bin/samenerp eval 'Code.eval_file("/app/grant.exs")'
+
+   The script prints the new user and membership ids. Keep them for step 5.
+
+4. **Read the menu markup** after a reload of `/operator/accounts`. Open the sidebar and read
+   `document.querySelector('aside details.ws-switcher').outerHTML`. Expect exactly ONE tenant
+   form, `POST /session/org/<tenant_org_id>?return_to=…` named after the member org, then the
+   separator and `← Samenerp Ops (operator)`. No other org name and no other org id is in the
+   sidebar. Without step 3 there is no `details.ws-switcher` at all.
+
+5. **Remove the membership**, then the user row, by the ids from step 3. `cleanup.exs`:
+
+   ```elixir
+   require Ash.Query
+   {:ok, _} = Application.ensure_all_started(:samenerp)
+   alias Samenerp.Operator, as: Op
+
+   for {mod, id} <- [
+         {Op.Membership, "<membership_id from step 3>"},
+         {Op.User, "<user_id from step 3>"}
+       ] do
+     case mod |> Ash.Query.filter(id == ^id) |> Ash.read!(authorize?: false) do
+       [row] -> Ash.destroy!(row, authorize?: false); IO.puts("DESTROYED #{inspect(mod)} #{row.id}")
+       _ -> IO.puts("already gone: #{inspect(mod)} #{id}")
+     end
+   end
+   ```
+
+   Run it the same way as step 3, with `cleanup.exs` in place of `grant.exs`.
+
+6. **Confirm you are back:** rerun the counts from step 1 (same numbers), then reload. The
+   switcher is gone and the menu is `← Samenerp Ops (operator)` again.
+
+7. **Delete the scripts** from `/app` in the container and from the server `/tmp`.
+
+Observed 2026-12-14 on `samenerp.kubeworkz.io` (commit `11c035c9`): no membership gave the
+operator-only menu; the Gridworkz membership gave one row, `Gridworkz`, with the other five
+orgs' names and ids absent from the sidebar; removal restored the baseline counts (7 users,
+8 memberships) and the empty menu.
+
+---
+
 ## Constraints honored
 
 1. **NEVER ran git.** ✓
