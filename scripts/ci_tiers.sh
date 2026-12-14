@@ -44,7 +44,11 @@
 #   stderr  the per-path reasoning (auditable: every path, and why the set is what it is)
 #   exit    0 always when an answer was produced; 2 on usage error
 #
-# Callers: scripts/deploy.sh (the only one that relies on a narrowed set). CI runs `all` via ci.sh.
+# Callers: TWO, and neither decides for itself. scripts/deploy.sh (--local-gate, the operator path)
+# and ci.yml's `tiers` job (every push and manual dispatch; its answer goes into the gate job's
+# NAME and into SAMEN_CI_TIERS). So CI no longer runs `all` by construction: a push covers exactly
+# the tiers this script names. That is safe because scripts/deploy.sh accepts only a gate job named
+# "Full CI" or "Full CI (all)", so a narrowed CI green is refused as a full verdict.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

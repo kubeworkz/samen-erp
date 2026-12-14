@@ -4,8 +4,16 @@
   `scripts/ci_tiers.sh`, the narrowing in `scripts/deploy.sh --local-gate`, and two permanent
   `harness`-tier regressions (`scripts/ci_tiers_test.sh`, `scripts/deploy_test.sh`).
 - **Governs:** the root gate's execution contract (`ci.sh`) and the local deploy gate
-  (`scripts/deploy.sh`). CI itself (`.github/workflows/ci.yml`) is **unchanged** and still runs
-  `all`.
+  (`scripts/deploy.sh`). CI itself (`.github/workflows/ci.yml`) was **unchanged** when this landed
+  and ran `all`.
+- **Amended 2026-12-14: CI narrows too, and Test Suites left main.** `ci.yml` has a `tiers` job
+  that runs this same selector on the push's diff and puts its answer in the gate job's NAME
+  (`Full CI (<tiers>)`) and in `SAMEN_CI_TIERS`. §2.1–2.3 are unchanged; what changed is who may
+  draw a subset — the local path is no longer the only caller. The guard §2.3 leaned on still
+  holds from the other side: `scripts/deploy.sh` accepts only a gate job named `Full CI` or
+  `Full CI (all)`, so a narrowed CI green is refused as a full verdict. `.github/workflows/test.yml`
+  now runs no job on `main`, because its two suites ARE the `core` and `samenerp` tiers and main
+  paid for them twice.
 
 ## 1. Context
 
@@ -86,12 +94,15 @@ to break invisibly.
    slow rather than wrong.
 5. **A knob that would do nothing is refused**, not ignored (`--since`/`--full-gate` outside
    `--local-gate`).
-6. **CI is unchanged.** The workflow still runs `all`; the milestone discipline in `CLAUDE.md`
-   ("`./ci.sh` before a milestone") still stands.
+6. **CI was unchanged when this landed.** Since the 2026-12-14 amendment it narrows through the
+   same selector, and a narrowed CI success is refused as a full deploy verdict. The milestone
+   discipline in `CLAUDE.md` ("`./ci.sh` before a milestone") still stands.
 
 ## 5. What this does NOT do
 
-- It does not narrow CI. A pushed commit is still validated by the whole gate.
+- It did not narrow CI at the time of writing: a pushed commit was validated by the whole gate.
+  Since 2026-12-14 it does — see the amendment — and a narrowed CI run never counts as a full
+  verdict for a deploy.
 - It does not help a **kernel** change: `samen_core/**` ⇒ `all` by 2.1's own rule, because every
   consumer path-deps it. The savings are per-app, per-adapter, docs and tooling changes.
 - It is not a claim that a narrowed pass is equivalent to a full one — only that every tier it
