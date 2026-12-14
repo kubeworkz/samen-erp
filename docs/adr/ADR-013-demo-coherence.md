@@ -258,6 +258,10 @@ posture.
 > host are unchanged: the `?org=` convenience refuses nothing there. This changes what is
 > advertised, never what is allowed — the session write still refuses every non-member org.
 
+Runbook: the repeatable live check of this filter is in
+[`docs/operator-plane-build.md`](../operator-plane-build.md), "Live check — the act-as switcher
+lists only member orgs".
+
 ### 5.2 · Operator "Open account →" — two clean grades of entry
 
 The bare `href={"/crm/contacts?org=#{tenant_org_id}"}` is replaced by an explicit entry with the
