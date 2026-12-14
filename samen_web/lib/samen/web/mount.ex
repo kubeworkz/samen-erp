@@ -301,7 +301,7 @@ defmodule Samen.Web.Mount do
     flags_namespace flags_path revenue_plan_loader
     automation_path
     current_user_id current_membership_id
-    authn authorized_orgs
+    authn authorized_orgs act_as_orgs
     login_path spine_sessions spine_totp
     settings_path plan_labels
     kb_namespace kb_path
