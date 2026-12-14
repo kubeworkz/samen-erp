@@ -21,8 +21,15 @@ env:
   PGPORT: "5432"
   PGUSER: runner
 
+# ONE RUN PER PUSH. GitHub keeps a single WAITING run per concurrency group: when a newer run
+# joins the group, the waiting one is dropped. A group keyed on the ref alone therefore let the
+# next push to main replace a run that had never been given a runner -- e29514b6 and 29988b68
+# each lost their CI verdict that way (0 jobs, conclusion "cancelled"), and scripts/deploy.sh,
+# which reads CI's verdict for a SHA, saw no result at all. A push now gets its OWN group
+# (github.run_id), so no push can displace another push's run. Pull requests keep the ref-keyed
+# group, where superseding an outdated run is exactly what you want.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
