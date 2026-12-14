@@ -37,6 +37,7 @@ defmodule Samen.Web.Notes.Search do
   """
 
   require Ash.Query
+  require Logger
 
   alias Samen.Scopes.Primitives.SearchIndexGuard
   alias Samen.Search
@@ -139,7 +140,15 @@ defmodule Samen.Web.Notes.Search do
       _ -> []
     end
   rescue
-    _ -> []
+    error ->
+      # Fail closed, but LOUDLY: an engine error and "nothing matched" must not look identical in
+      # a log, or a flake here reads as "the tenant has no matching block".
+      Logger.error(
+        "[notes.search] query failed closed, returning no hits: " <>
+          Exception.format(:error, error, __STACKTRACE__)
+      )
+
+      []
   end
 
   # ── block hits ─────────────────────────────────────────────────────────────
@@ -183,7 +192,15 @@ defmodule Samen.Web.Notes.Search do
     |> Ash.read!(scope: scope)
     |> Map.new(&{&1.id, &1})
   rescue
-    _ -> %{}
+    error ->
+      # Dropping every block hit is the fail-closed answer; say so, or the empty result set looks
+      # like a legitimate "no match".
+      Logger.error(
+        "[notes.search] live-page join failed, dropping block hits: " <>
+          Exception.format(:error, error, __STACKTRACE__)
+      )
+
+      %{}
   end
 
   # ── snippets ───────────────────────────────────────────────────────────────

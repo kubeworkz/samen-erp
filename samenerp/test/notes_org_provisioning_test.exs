@@ -43,6 +43,29 @@ defmodule Samenerp.NotesOrgProvisioningTest do
 
   setup do
     start_supervised!(@endpoint)
+
+    # TWO suite-global facts this file depends on, both asserted into place instead of inherited:
+    #
+    #   * `:registration_ip` is 5/hr per IP and its counters live in ETS, so the sandbox rollback
+    #     does not clean them: a repeat of this file (or a seed that runs the other signup test
+    #     first) read as "the signup POST did not take the fresh-registration branch". Same
+    #     isolation the gusto adapter test takes for the same reason.
+    #   * the DISARMED posture. `?org=` is only trusted as identity while
+    #     `config :samenerp, auth_required?` is false (`Samen.Web.CurrentOrg.resolve/3`); other
+    #     suites arm it and restore it in `on_exit`. Reading a page while it is armed resolves NO
+    #     org, so the page renders without this org's results and the assertion below fails with
+    #     no error anywhere — pin the posture this test means to prove instead.
+    armed = Application.get_env(:samenerp, :auth_required?)
+    Application.put_env(:samenerp, :auth_required?, false)
+
+    on_exit(fn ->
+      case armed do
+        nil -> Application.delete_env(:samenerp, :auth_required?)
+        value -> Application.put_env(:samenerp, :auth_required?, value)
+      end
+    end)
+
+    Samen.Web.RateLimit.reset()
     :ok
   end
 
@@ -104,6 +127,11 @@ defmodule Samenerp.NotesOrgProvisioningTest do
       write_page!(org.id, "First page", "a freshly registered tenant typed these words")
 
     html = get_page!("/pages?org=#{org.id}&q=freshly")
+
+    # The results PANEL renders only when the term survived into the socket, so a dropped `?q=`
+    # must not read as "nothing matched".
+    assert html =~ ~s(id="notes-search-results"),
+           "the page did not render a search panel for ?q=freshly — the term was lost, not empty"
 
     assert html =~ ~s(id="note-search-hit-),
            "the new org's plain block did not match — signup provisioned no registry rows"
