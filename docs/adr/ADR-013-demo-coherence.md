@@ -259,14 +259,22 @@ right plane. On the operator Accounts row, two actions:
    wants: you become that brokerage and every module is populated and legible. The persistent
    "viewing &lt;tenant&gt; · Return to Driftwood Ops" banner (§5.3) makes the context obvious.
 2. **"Impersonate (masked) →":** the EXISTING ADR-009/010 path —
-   `/operator/impersonate?org=<tenant_org_id>` (Driftwood-local, freight-shaped) and the
+   `/operator/impersonate?org_id=<tenant_org_id>` (Driftwood-local, freight-shaped; the drill-in
+   re-gates `org_id` on every mount, so that is the param it reads) and the
    `/operator/desk-chat?org=<tenant_org_id>` operator-desk chat — reads the tenant's world on the
    **OPERATOR plane (`••••`)**, the real support drill-in. Unchanged masking; this ADR only makes
    the link explicit and labels the two grades so the demo shows *both* the clear act-as and the
    masked impersonation of the same tenant, side by side.
 
 Both set (or carry) the current org; grade (1) writes the session (durable), grade (2) uses
-`?org=` on the operator-plane mount (the plane, not the session, is what masks). The masking
+`?org_id=` on the operator-plane mount (the plane, not the session, is what masks).
+
+> **Amended 2026-12-14.** An account row OFFERS each grade only when the host can honour it,
+> because a door that always refuses is a mislink: grade (1) is withheld on an ARMED host for an
+> org the session holds no membership in (the session write answers 403), and grade (2) is
+> withheld unless the host declares the `:impersonate_path` label (a host that mounts no such
+> page answered "Not Found"). Both controls still gate server-side exactly as before — this
+> changes what is advertised, never what is allowed. The masking
 correctness is exactly ADR-010's — **verify after: (1) clear, (2) `••••`.**
 
 ### 5.3 · Operator ⟷ tenant ⟷ operator, cleanly

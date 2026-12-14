@@ -35,7 +35,8 @@ defmodule Samen.Web.OperatorAccountsRenderTest do
     refute html =~ "••••"
   end
 
-  test "MRR + seats + health join from the operator Billing scope (ADR-019 composite, dunning-coherent)", %{seed: seed} do
+  test "MRR + seats + health join from the operator Billing scope (ADR-019 composite, dunning-coherent)",
+       %{seed: seed} do
     mount = build_operator_mount(seed.operator_org_id)
     html = render_live(Samen.Web.Operator.AccountsLive, mount, [])
 
@@ -57,29 +58,71 @@ defmodule Samen.Web.OperatorAccountsRenderTest do
     assert html =~ "/operator/accounts/"
   end
 
-  test "each account offers the two-grade drill-in (ADR-013 §5.2 — act-as + impersonate)", %{seed: seed} do
+  test "each account offers the two-grade drill-in (ADR-013 §5.2 — act-as + impersonate)", %{
+    seed: seed
+  } do
     mount = build_operator_mount(seed.operator_org_id)
     html = render_live(Samen.Web.Operator.AccountsLive, mount, [])
 
     # (1) "Open account →" = act-as / CLEAR — sets the session current org via the framework
-    # SessionController and lands in the tenant workspace (TENANT plane).
+    # SessionController and lands in the tenant workspace (TENANT plane). This test mount is
+    # DISARMED (test env), so the `?org=` convenience is unchanged and the control is offered.
     assert html =~ "open-account"
     assert html =~ "/session/org/#{seed.tenant_org_id}?return_to="
 
-    # (2) "Impersonate (masked) →" = the existing operator-plane drill-in, carrying the tenant
-    # org via ?org= (the plane, not the session, is what masks).
-    assert html =~ "impersonate-account"
-    assert html =~ "/operator/impersonate?org=#{seed.tenant_org_id}"
+    # (2) "Impersonate (masked) →" is a HOST-LOCAL page, offered only by a host that declares
+    # `:impersonate_path`. This mount declares none, so the row must NOT link one (the default
+    # `/operator/impersonate` answered "Not Found" on every host that mounts no such page).
+    refute html =~ "impersonate-account"
+
+    hosted =
+      build_operator_mount(seed.operator_org_id,
+        labels: %{impersonate_path: "/operator/impersonate"}
+      )
+      |> then(&render_live(Samen.Web.Operator.AccountsLive, &1, []))
+
+    assert hosted =~ "impersonate-account"
+    # The drill-in re-gates `org_id` on every mount, so that is the param it reads: `?org=` was
+    # silently ignored and the page fell into its access-denied state.
+    assert hosted =~ "/operator/impersonate?org_id=#{seed.tenant_org_id}"
   end
 
-  test "the act-as landing is the mount's :tenant_landing label — never a hardcoded vertical path", %{
-    seed: seed
-  } do
+  test "an ARMED host withholds act-as for an org the session is not a member of", %{seed: seed} do
+    prev = Application.get_env(:samen_web_test, :auth_required?)
+    Application.put_env(:samen_web_test, :auth_required?, true)
+
+    on_exit(fn ->
+      case prev do
+        nil -> Application.delete_env(:samen_web_test, :auth_required?)
+        value -> Application.put_env(:samen_web_test, :auth_required?, value)
+      end
+    end)
+
+    # `:samen_web_test` is the scratch host this mount names, so the arm above is the posture
+    # the mount resolves (`Samen.Web.TenantGate.armed?/1`).
+    mount = build_operator_mount(seed.operator_org_id, labels: %{otp_app: :samen_web_test})
+    assert Samen.Web.CurrentOrg.tenant_gate_armed?(mount)
+
+    html = render_live(Samen.Web.Operator.AccountsLive, mount, [])
+
+    # The account still lists...
+    assert html =~ "account-row"
+    # ...but the session write would answer 403 ("You are not a member of that workspace."),
+    # so the control is withheld instead of offered.
+    refute html =~ "open-account"
+  end
+
+  test "the act-as landing is the mount's :tenant_landing label — never a hardcoded vertical path",
+       %{
+         seed: seed
+       } do
     # The RENDERED twin of the sidebar footer's "Act as a tenant →" switcher: both read
     # `Samen.Web.Operator.act_as_landing/1`, so the two grades of entry cannot land in different
     # places. It used to be the literal `/broker` (driftwood's console) — on any host that routes
     # no such path, the POST switched the org and THEN redirected into "Not Found".
-    mount = build_operator_mount(seed.operator_org_id, labels: %{tenant_landing: "/crm/dashboard"})
+    mount =
+      build_operator_mount(seed.operator_org_id, labels: %{tenant_landing: "/crm/dashboard"})
+
     html = render_live(Samen.Web.Operator.AccountsLive, mount, [])
 
     expected =

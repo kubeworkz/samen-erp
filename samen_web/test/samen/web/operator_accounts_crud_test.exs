@@ -114,7 +114,8 @@ defmodule Samen.Web.OperatorAccountsCrudTest do
 
   test "a created account MINTS its tenant back-reference (slug = its own org id), so the row can be opened" do
     op = seed_operator_org()
-    mount = build_operator_mount(op.id)
+    # The host mounts the masked drill-in, so the row carries both grades of entry.
+    mount = build_operator_mount(op.id, labels: %{impersonate_path: "/operator/impersonate"})
 
     # The pre-fix shape, pinned: an account row with `slug: nil` lists but carries no act-as
     # target — every account-addressed surface ("Open account →", masked impersonate, the
@@ -143,11 +144,12 @@ defmodule Samen.Web.OperatorAccountsCrudTest do
     rendered = html(socket)
     assert rendered =~ "/session/org/#{account.id}?return_to="
     assert rendered =~ "impersonate-account"
+    assert rendered =~ "?org_id=#{account.id}"
   end
 
   test "the boot backfill stamps a legacy slug-nil account so it opens, and leaves an already-stamped row untouched" do
     op = seed_operator_org()
-    mount = build_operator_mount(op.id)
+    mount = build_operator_mount(op.id, labels: %{impersonate_path: "/operator/impersonate"})
 
     # The legacy shape (created before the console minted the reference), plus an
     # ALREADY-STAMPED account in the SIGNUP-MIRROR shape: its slug is the TENANT org's id,
@@ -166,7 +168,7 @@ defmodule Samen.Web.OperatorAccountsCrudTest do
     rendered = html(mount_socket(mount))
     assert rendered =~ "Account 01"
     refute rendered =~ "/session/org/#{legacy.id}"
-    refute rendered =~ "?org=#{legacy.id}"
+    refute rendered =~ "?org_id=#{legacy.id}"
     assert rendered =~ "/session/org/#{already_stamped.slug}"
 
     assert :ok = Samen.Web.Operator.backfill_tenant_back_references!(mount)
@@ -179,7 +181,7 @@ defmodule Samen.Web.OperatorAccountsCrudTest do
 
     rendered = html(mount_socket(mount))
     assert rendered =~ "/session/org/#{legacy.id}?return_to="
-    assert rendered =~ "?org=#{legacy.id}"
+    assert rendered =~ "?org_id=#{legacy.id}"
 
     # Replaying the boot sweep changes nothing.
     assert :ok = Samen.Web.Operator.backfill_tenant_back_references!(mount)

@@ -35,6 +35,7 @@ defmodule Samen.Web.Operator.AccountsLive do
   import Samen.Web.Operator.Live
 
   alias Samen.Web.Crumbs
+  alias Samen.Web.CurrentOrg
   alias Samen.Web.Mount
   alias Samen.Web.Operator
   alias Samen.Web.Operator.Reads
@@ -49,7 +50,9 @@ defmodule Samen.Web.Operator.AccountsLive do
 
   @impl true
   def mount(_params, session, socket) do
-    socket = assign_mount(socket, session)
+    # The session is kept on the socket (server-side only, never rendered) so `load/1` can ask
+    # which orgs this principal may switch to — the SAME set the session-write gate checks.
+    socket = socket |> assign_mount(session) |> assign(:samen_session, session)
     {:ok, load(socket)}
   end
 
@@ -65,6 +68,7 @@ defmodule Samen.Web.Operator.AccountsLive do
         |> assign(page: %Samen.Web.Page{}, list_state: %Samen.Web.ListState{})
         |> assign(show_new: false, new_form: nil)
         |> assign(scope_masking?: false, name_scope: :none)
+        |> assign(act_as_armed?: false, act_as_member_orgs: [], impersonate_path: nil)
 
       org_id ->
         scope = Operator.scope(mount)
@@ -88,8 +92,34 @@ defmodule Samen.Web.Operator.AccountsLive do
         )
         |> assign_new(:show_new, fn -> false end)
         |> assign(new_form: new_account_form(mount, scope))
+        |> assign_drill_in(mount)
         |> init_list(mount, scope)
     end
+  end
+
+  # The two account-row drill-ins are OFFERED only when this host can honour them — a door that
+  # always refuses is a mislink, not an affordance:
+  #
+  #   * "Open account →" writes the session current org through `Samen.Web.SessionController`,
+  #     which on an ARMED host REFUSES an org outside the principal's authorized set (403
+  #     "You are not a member of that workspace."). So on an armed host the control renders
+  #     only for an account org the session really belongs to; on a disarmed (dev/dogfood)
+  #     host the documented `?org=` convenience is unchanged.
+  #   * "Impersonate (masked) →" is a HOST-LOCAL masked drill-in page. Only a host that declares
+  #     the `:impersonate_path` label mounts one. Every other host used to link the default
+  #     `/operator/impersonate` anyway and answered "Not Found" on the first click.
+  defp assign_drill_in(socket, mount) do
+    armed? = CurrentOrg.tenant_gate_armed?(mount)
+
+    assign(socket,
+      act_as_armed?: armed?,
+      act_as_member_orgs:
+        if(armed?,
+          do: CurrentOrg.authorized_orgs(mount, socket.assigns[:samen_session] || %{}),
+          else: []
+        ),
+      impersonate_path: Mount.label(mount, :impersonate_path, nil)
+    )
   end
 
   # -- A3 CRUD events (list events belong to the ListLive hook) -----------------
@@ -283,10 +313,27 @@ defmodule Samen.Web.Operator.AccountsLive do
                         </div>
                         <div>
                           <span style="font-weight:500;color:#3a3b45">{a.name}</span>
-                          <div :if={a.tenant_org_id} style="display:flex;gap:10px;font-size:11px">
+                          <div
+                            :if={
+                              a.tenant_org_id &&
+                                (can_open_account?(
+                                   @act_as_armed?,
+                                   @act_as_member_orgs,
+                                   a.tenant_org_id
+                                 ) || @impersonate_path)
+                            }
+                            style="display:flex;gap:10px;font-size:11px"
+                          >
                             <%!-- S7: act-as is a session WRITE — a zero-JS CSRF-protected
                                  POST form, never a forgeable GET link. --%>
                             <form
+                              :if={
+                                can_open_account?(
+                                  @act_as_armed?,
+                                  @act_as_member_orgs,
+                                  a.tenant_org_id
+                                )
+                              }
                               method="post"
                               action={open_account_href(@samen_mount, a.tenant_org_id)}
                               style="margin:0;display:inline"
@@ -306,8 +353,9 @@ defmodule Samen.Web.Operator.AccountsLive do
                               </button>
                             </form>
                             <a
+                              :if={@impersonate_path}
                               class="impersonate-account"
-                              href={impersonate_href(@samen_mount, a.tenant_org_id)}
+                              href={impersonate_href(@impersonate_path, a.tenant_org_id)}
                               style="color:var(--muted)"
                               title="Impersonate on the OPERATOR plane (masked) — the support drill-in"
                             >
@@ -375,12 +423,22 @@ defmodule Samen.Web.Operator.AccountsLive do
     "/session/org/#{tenant_org_id}?return_to=#{URI.encode_www_form(landing)}"
   end
 
-  # (2) Impersonate / MASKED — the EXISTING operator-plane impersonation drill-in (ADR-009/010),
-  # a host-supplied path (`:impersonate_path` label, default `/operator/impersonate`) carrying
-  # the tenant org via `?org=`. The plane (not the session) is what masks.
-  defp impersonate_href(mount, tenant_org_id) do
-    path = Samen.Web.Mount.label(mount, :impersonate_path, "/operator/impersonate")
-    "#{path}?org=#{tenant_org_id}"
+  # Whether the row may OFFER "Open account →" for `tenant_org_id`. The session write is
+  # membership-gated on an armed host (`Samen.Web.SessionController`), so offering it to a
+  # non-member org is a button that always answers 403. A disarmed (dev/dogfood) host keeps
+  # the documented `?org=` convenience: nothing is refused there.
+  defp can_open_account?(_armed?, _members, tenant_org_id) when not is_binary(tenant_org_id),
+    do: false
+
+  defp can_open_account?(false, _members, tenant_org_id), do: is_binary(tenant_org_id)
+  defp can_open_account?(true, members, tenant_org_id), do: tenant_org_id in members
+
+  # (2) Impersonate / MASKED — the host's operator-plane impersonation drill-in (ADR-009/010),
+  # reached through the `:impersonate_path` label. The plane (not the session) is what masks.
+  # The drill-in re-gates `org_id` on every mount, so that is the param it reads: a bare
+  # `?org=` was ignored and the page fell into its access-denied state.
+  defp impersonate_href(path, tenant_org_id) do
+    "#{path}?org_id=#{tenant_org_id}"
   end
 
   # -- ADR-044 Amendment-1 account-level name scoping (§16.4a, T159) ------------

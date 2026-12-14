@@ -100,6 +100,7 @@ defmodule Samenerp.OperatorActAsErpAccountsTest do
     assert redirected_to(conn) == "/operator/accounts"
 
     operator_page = operator_page(conn)
+    assert operator_page.resp_body =~ "open-account"
     assert operator_page.resp_body =~ "/session/org/#{tenant_org.id}"
 
     switched =
@@ -127,16 +128,18 @@ defmodule Samenerp.OperatorActAsErpAccountsTest do
     conn = sign_in(email)
     assert redirected_to(conn) == "/operator/accounts"
 
-    # The operator console offers the "Open account" POST action for Kubeworkz; its
-    # CSRF token is the one the browser form would submit.
+    # The operator holds NO Kubeworkz membership, so the console WITHHOLDS the "Open account"
+    # action: the session write would only answer 403 (a door that always refuses is a
+    # mislink). The route itself stays gated — this POST is driven by hand, exactly as a
+    # crafted request would, and must still be refused.
     operator_page = operator_page(conn)
-    assert operator_page.resp_body =~ "/session/org/#{tenant_org.id}"
+    refute operator_page.resp_body =~ "open-account"
 
     switched =
       operator_page
       |> recycle()
       |> post("/session/org/#{tenant_org.id}", %{
-        "_csrf_token" => csrf_token(operator_page),
+        "_csrf_token" => Plug.CSRFProtection.get_csrf_token_for("/session/org/#{tenant_org.id}"),
         "return_to" => "/erp/coa"
       })
 
