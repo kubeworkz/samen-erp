@@ -504,7 +504,8 @@ defmodule Samen.Web.CurrentOrg do
 
   # An operator/aggregate mount can read its own accounts (each an org row) directly.
   defp operator_directory(%Mount{} = mount) do
-    operator_org_id = Mount.label(mount, :operator_org_id, nil) || Samen.Web.Operator.org_id(mount)
+    operator_org_id =
+      Mount.label(mount, :operator_org_id, nil) || Samen.Web.Operator.org_id(mount)
 
     case operator_org_id do
       nil ->
@@ -584,10 +585,10 @@ defmodule Samen.Web.CurrentOrg do
   # Components (framework — every tenant/shared vertical inherits these)
   # ---------------------------------------------------------------------------
 
-  attr :mount, Mount, default: nil
-  attr :org_id, :string, default: nil
-  attr :return_to, :string, default: nil
-  attr :compact, :boolean, default: false
+  attr(:mount, Mount, default: nil)
+  attr(:org_id, :string, default: nil)
+  attr(:return_to, :string, default: nil)
+  attr(:compact, :boolean, default: false)
 
   @doc """
   The WORKSPACE SWITCHER (ADR-013 §5.1). Renders the current org's name + a chevron; clicking
@@ -634,6 +635,15 @@ defmodule Samen.Web.CurrentOrg do
   Surfacing it is ALL it does: `/operator/*` still passes `Samen.Web.AuthGate` and the
   `{Samen.Web.Operator.Authz, :require_operator}` hook, which re-derive authority from the
   session principal and refuse a non-operator independently.
+
+  ## The rows are act-as TARGETS — offered only when the switch would be accepted
+
+  Every row WRITES the session (`POST /session/org/<org_id>`). On an ARMED host that write is
+  membership-gated (`Samen.Web.SessionController`), so a row for an org the session holds no
+  membership in can only answer "You are not a member of that workspace." The operator mount's
+  list therefore goes through `act_as_allowed?/2`: when `Samen.Web.Live.assign_mount/2` stashed
+  the session's authorized set, only those orgs are offered (the same rule the Accounts row's
+  "Open account →" follows). A disarmed host — and every tenant/shared switcher — is unchanged.
   """
   def switcher(assigns) do
     assigns =
@@ -744,8 +754,8 @@ defmodule Samen.Web.CurrentOrg do
   the surrounding `:if` in the switcher). `operator_label` defaults to the mount's
   `:operator_workspace` label — the host's own name for its console, never a hardcoded brand.
   """
-  attr :mount, Mount, default: nil
-  attr :operator_label, :string, default: nil
+  attr(:mount, Mount, default: nil)
+  attr(:operator_label, :string, default: nil)
 
   def operator_console_entry(assigns) do
     assigns =
@@ -797,7 +807,7 @@ defmodule Samen.Web.CurrentOrg do
   """
   @spec switcher_orgs(Mount.t() | nil) :: [{String.t(), String.t()}]
   def switcher_orgs(%Mount{} = mount) do
-    orgs = list_orgs(mount)
+    orgs = mount |> list_orgs() |> Enum.filter(&act_as_allowed?(mount, elem(&1, 0)))
 
     if scope_mask_switcher?(mount) do
       scope =
@@ -813,6 +823,29 @@ defmodule Samen.Web.CurrentOrg do
   end
 
   def switcher_orgs(_), do: []
+
+  @doc """
+  Whether this mount may OFFER `org_id` as an ACT-AS target — the membership gate the
+  switcher rows go through.
+
+  `Samen.Web.Live.assign_mount/2` stashes the session's authorized org set on the mount as the
+  `:act_as_orgs` label when the mount is an OPERATOR/aggregate mount on an ARMED host. Then a
+  row is offered ONLY for an org in that set, because `POST /session/org/<org_id>` answers 403
+  for every other one — a control that always refuses is a mislink, not an affordance.
+
+  Absent the label (a tenant/shared switcher, and every disarmed dev/dogfood host) the list is
+  offered as-is: the documented `?org=` convenience, where the session write refuses nothing.
+  The mask is BY OMISSION — a dropped entry leaves no name and no id in the DOM.
+  """
+  @spec act_as_allowed?(Mount.t() | nil, String.t()) :: boolean()
+  def act_as_allowed?(%Mount{} = mount, org_id) when is_binary(org_id) do
+    case Mount.label(mount, :act_as_orgs, :all) do
+      members when is_list(members) -> org_id in members
+      _ -> true
+    end
+  end
+
+  def act_as_allowed?(_mount, _org_id), do: false
 
   # Scope-masking engages ONLY on an operator/aggregate mount (the cross-tenant switcher — the
   # residual surface) whose product has a `:fleet_resolution` seam configured. A tenant/shared
@@ -833,10 +866,10 @@ defmodule Samen.Web.CurrentOrg do
   # accounts list for the same seat (the consistency property).
   defp switcher_operator_id(%Mount{} = mount), do: Samen.Web.Operator.org_id(mount)
 
-  attr :mount, Mount, default: nil
-  attr :org_id, :string, default: nil
-  attr :acting_as, :boolean, default: false
-  attr :operator_actor, :boolean, default: false
+  attr(:mount, Mount, default: nil)
+  attr(:org_id, :string, default: nil)
+  attr(:acting_as, :boolean, default: false)
+  attr(:operator_actor, :boolean, default: false)
 
   @doc """
   The PLANE-LEGIBILITY BADGE (T116, P9-F3) — the persistent chrome element that makes the
@@ -994,7 +1027,7 @@ defmodule Samen.Web.CurrentOrg do
       is_binary(assigns[:org_id])
   end
 
-  attr :mount, Mount, default: nil
+  attr(:mount, Mount, default: nil)
 
   @doc """
   The seed-state empty card (ADR-013 §4.5) — replaces the old "No org selected. Append

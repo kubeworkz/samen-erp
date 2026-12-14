@@ -102,6 +102,8 @@ defmodule Samenerp.OperatorActAsErpAccountsTest do
     operator_page = operator_page(conn)
     assert operator_page.resp_body =~ "open-account"
     assert operator_page.resp_body =~ "/session/org/#{tenant_org.id}"
+    # The footer's "Act as a tenant →" switcher offers the SAME membership-authorized target.
+    assert operator_page.resp_body =~ "ws-switcher"
 
     switched =
       operator_page
@@ -134,6 +136,12 @@ defmodule Samenerp.OperatorActAsErpAccountsTest do
     # crafted request would, and must still be refused.
     operator_page = operator_page(conn)
     refute operator_page.resp_body =~ "open-account"
+    # The sidebar's "Act as a tenant →" menu lists the accounts too, and each entry writes the
+    # session the same way — so the non-member org is withheld there as well (no menu at all:
+    # the operator holds no membership anywhere, and the console entry still renders).
+    refute operator_page.resp_body =~ "ws-switcher"
+    refute operator_page.resp_body =~ "/session/org/#{tenant_org.id}"
+    assert operator_page.resp_body =~ "operator-console-entry"
 
     switched =
       operator_page

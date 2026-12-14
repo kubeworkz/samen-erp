@@ -24,6 +24,7 @@ defmodule Samen.Web.Live do
       mount
       |> stash_principal(socket.assigns[:samen_tenant_principal])
       |> stash_seat(socket.assigns[:samen_operator_seat])
+      |> stash_act_as_orgs(session)
 
     socket
     |> assign(:samen_mount, mount)
@@ -55,6 +56,32 @@ defmodule Samen.Web.Live do
     labels = Map.put(mount.labels || %{}, :operator_seat, seat)
     %{mount | labels: labels}
   end
+
+  # The orgs the operator footer's "Act as a tenant →" switcher may OFFER, stashed the same
+  # runtime-only way as the seat above. `POST /session/org/<id>` refuses a non-member org on an
+  # ARMED host (`Samen.Web.SessionController`), so an entry for one is a door that always
+  # answers 403; the switcher lists only the session's authorized set instead.
+  #
+  # Two rules, both load-bearing:
+  #   * only an OPERATOR/aggregate mount is asked — a tenant mount's switcher is its own
+  #     workspace list and stays byte-identical (no extra query on every tenant page);
+  #   * only an ARMED host is asked — a disarmed dev/dogfood host keeps the documented `?org=`
+  #     convenience, where nothing is refused.
+  #
+  # The stash carries the EMPTY list too: "holds no membership anywhere" must hide every entry,
+  # which an ABSENT label (no filter at all) would not do.
+  defp stash_act_as_orgs(%Samen.Web.Mount{} = mount, session) do
+    if act_as_plane?(mount) and Samen.Web.CurrentOrg.tenant_gate_armed?(mount) do
+      members = Samen.Web.CurrentOrg.authorized_orgs(mount, session)
+      %{mount | labels: Map.put(mount.labels || %{}, :act_as_orgs, members)}
+    else
+      mount
+    end
+  end
+
+  defp act_as_plane?(%Samen.Web.Mount{plane: %{kind: :operator}}), do: true
+  defp act_as_plane?(%Samen.Web.Mount{scope_kind: k}) when k in [:operator, :aggregate], do: true
+  defp act_as_plane?(_), do: false
 
   @doc """
   The client IP for a LiveView surface, for per-IP rate limiting (ADR-038 §6.3; T103).

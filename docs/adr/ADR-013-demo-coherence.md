@@ -248,6 +248,16 @@ Interaction is a plain `<details>`/link dropdown (no JS beyond native disclosure
 the dead render and needs no new hooks — matching the ADR-012 "works before the socket connects"
 posture.
 
+> **Amended 2026-12-14.** Each row WRITES the session (`POST /session/org/<org_id>`), and on an
+> ARMED host that write is membership-gated (§4.3), so a row for an org the session holds no
+> membership in can only answer "You are not a member of that workspace." The operator mount's
+> list is therefore filtered by `CurrentOrg.act_as_allowed?/2` against the set
+> `Samen.Web.Live.assign_mount/2` stashes from the session (`:act_as_orgs`, runtime-only) — the
+> SAME rule the Accounts row's "Open account →" follows (§5.2). A dropped entry leaves no name
+> and no id in the DOM (mask by omission). Tenant/shared switchers and a DISARMED dev/dogfood
+> host are unchanged: the `?org=` convenience refuses nothing there. This changes what is
+> advertised, never what is allowed — the session write still refuses every non-member org.
+
 ### 5.2 · Operator "Open account →" — two clean grades of entry
 
 The bare `href={"/crm/contacts?org=#{tenant_org_id}"}` is replaced by an explicit entry with the

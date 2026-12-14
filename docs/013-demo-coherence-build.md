@@ -30,7 +30,7 @@ all pass; `--warnings-as-errors` clean; masking verified unaffected (tenant clea
 - `Samen.UI.sidebar/1`: the dead `<div class="col">⌄</div>` chevron becomes a `:switcher` slot.
 - Every tenant/shared LiveView (CRM ×5, Billing ×3, Support ×2, Marketing ×4, Chat ×2) now resolves the org via `CurrentOrg.resolve/3`, threads `return_to` into the switcher, renders the acting-as banner + seed-state card (the "No org selected. Append ?org=<uuid>" dead-ends are all deleted), and the header/crumb read `CurrentOrg.name/2`.
 - `Operator.AccountsLive`: "Open account →" is now the act-as/clear session-write (`/session/org/<id>?return_to=<tenant_landing>`); a new "Impersonate (masked) →" link is the existing operator-plane drill-in (`impersonate_path?org_id=<id>`; the drill-in reads `org_id`). Both controls render only when the host can honour them — see ADR-013 §5.2, amended 2026-12-14.
-- `Operator.Live`: the operator sidebar footer gains the "Act as a tenant →" switcher launcher.
+- `Operator.Live`: the operator sidebar footer gains the "Act as a tenant →" switcher launcher. Its rows go through `CurrentOrg.act_as_allowed?/2`: on an ARMED host `Live.assign_mount/2` stashes the session's authorized org set (`:act_as_orgs`), so the menu lists only orgs the session write accepts — see ADR-013 §5.1, amended 2026-12-14.
 - CSS appended to `priv/static/assets/samen_ui.css`: `.ws-switcher*`, `.op-act-as`, `.acting-as-bar`.
 
 ## Driftwood wiring

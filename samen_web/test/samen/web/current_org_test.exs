@@ -21,7 +21,10 @@ defmodule Samen.Web.CurrentOrgTest do
   end
 
   defp crm_mount(labels) do
-    Mount.new(:crm, Samen.WebTest.Crm, Samen.WebTest.Repo, plane: Samen.Web.Plane.tenant(), labels: labels)
+    Mount.new(:crm, Samen.WebTest.Crm, Samen.WebTest.Repo,
+      plane: Samen.Web.Plane.tenant(),
+      labels: labels
+    )
   end
 
   # ==========================================================================
@@ -38,7 +41,9 @@ defmodule Samen.Web.CurrentOrgTest do
 
   test "resolve/3: session wins over default + directory when no param" do
     mount = crm_mount(%{default_org_id: "DEFAULT", org_directory: {__MODULE__, :dir_fixture, []}})
-    assert CurrentOrg.resolve(mount, %{}, %{"samen_current_org" => "FROM-SESSION"}) == "FROM-SESSION"
+
+    assert CurrentOrg.resolve(mount, %{}, %{"samen_current_org" => "FROM-SESSION"}) ==
+             "FROM-SESSION"
   end
 
   test "resolve/3: the mount default label wins over the directory when no param/session" do
@@ -81,7 +86,9 @@ defmodule Samen.Web.CurrentOrgTest do
 
   test "name/2: resolves the org's display name from the directory (fixes the 'Workspace' bug)" do
     mount = crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, title: "FallbackTitle"})
-    assert CurrentOrg.name(mount, "11111111-0000-4000-8000-000000000001") == "Summit Freight Partners"
+
+    assert CurrentOrg.name(mount, "11111111-0000-4000-8000-000000000001") ==
+             "Summit Freight Partners"
   end
 
   test "name/2: falls back to the mount :title, then 'Workspace', when the org is not listable" do
@@ -156,7 +163,12 @@ defmodule Samen.Web.CurrentOrgTest do
   #  the `acting-as-bar` element + "acting as tenant" text vanish and this test fails.)
 
   test "plane_badge/1: operator ACTING AS a tenant renders the VISIBLE crossing marker" do
-    mount = crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, operator_workspace: "Driftwood Ops"})
+    mount =
+      crm_mount(%{
+        org_directory: {__MODULE__, :dir_fixture, []},
+        operator_workspace: "Driftwood Ops"
+      })
+
     org_id = "11111111-0000-4000-8000-000000000001"
     html = render_badge(%{mount: mount, org_id: org_id, acting_as: true})
 
@@ -189,7 +201,12 @@ defmodule Samen.Web.CurrentOrgTest do
   # refutable: drop the `operator_actor` term from crossing?/2 and this test fails. ----
 
   test "plane_badge/1: an OPERATOR ACTOR on a tenant surface is marked even with acting_as=false" do
-    mount = crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, operator_workspace: "Driftwood Ops"})
+    mount =
+      crm_mount(%{
+        org_directory: {__MODULE__, :dir_fixture, []},
+        operator_workspace: "Driftwood Ops"
+      })
+
     org_id = "11111111-0000-4000-8000-000000000001"
 
     silent = render_badge(%{mount: mount, org_id: org_id, acting_as: false})
@@ -229,8 +246,18 @@ defmodule Samen.Web.CurrentOrgTest do
   # ==========================================================================
 
   test "switcher/1: renders a link per org to the session-write endpoint" do
-    mount = crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, operator_workspace: "Driftwood Ops"})
-    html = render_switcher(%{mount: mount, org_id: "11111111-0000-4000-8000-000000000001", return_to: "/crm/contacts"})
+    mount =
+      crm_mount(%{
+        org_directory: {__MODULE__, :dir_fixture, []},
+        operator_workspace: "Driftwood Ops"
+      })
+
+    html =
+      render_switcher(%{
+        mount: mount,
+        org_id: "11111111-0000-4000-8000-000000000001",
+        return_to: "/crm/contacts"
+      })
 
     # A row per org, each targeting the framework SessionController with return_to preserved.
     assert html =~ "workspace-switcher"
@@ -254,7 +281,12 @@ defmodule Samen.Web.CurrentOrgTest do
         operator_seat: :operator_admin
       })
 
-    html = render_switcher(%{mount: mount, org_id: "11111111-0000-4000-8000-000000000001", return_to: "/crm/contacts"})
+    html =
+      render_switcher(%{
+        mount: mount,
+        org_id: "11111111-0000-4000-8000-000000000001",
+        return_to: "/crm/contacts"
+      })
 
     # The rows are unchanged — the seat only ADDS the downward affordance.
     assert html =~ "Summit Freight Partners"
@@ -360,8 +392,36 @@ defmodule Samen.Web.CurrentOrgTest do
     assert html =~ "Samenerp Ops"
   end
 
+  # The rows WRITE the session (`POST /session/org/<id>`), which an armed host gates on
+  # membership — so a row for a non-member org is a control that always answers 403.
+  test "switcher/1: offers ONLY the orgs the session holds membership in (the stashed set)" do
+    member = "11111111-0000-4000-8000-000000000002"
+
+    mount =
+      crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, act_as_orgs: [member]})
+
+    html = render_switcher(%{mount: mount, org_id: member, return_to: "/crm/contacts"})
+
+    # The member org is offered…
+    assert html =~ "/session/org/#{member}"
+    # …the non-member is not — and neither is its NAME or id anywhere in the DOM.
+    refute html =~ "11111111-0000-4000-8000-000000000001"
+    refute html =~ "Summit Freight Partners"
+  end
+
+  test "switcher/1: an EMPTY membership set hides every entry (never 'list them all')" do
+    mount = crm_mount(%{org_directory: {__MODULE__, :dir_fixture, []}, act_as_orgs: []})
+    html = render_switcher(%{mount: mount, org_id: nil, return_to: nil})
+
+    refute html =~ "/session/org/"
+    refute html =~ "workspace-switcher"
+    refute html =~ "Blue Ridge Logistics"
+  end
+
   test "switcher/1: an operator/aggregate MOUNT keeps its console entry with no session label" do
-    mount = build_operator_mount(Samen.WebTest.Operator.Seeds.seed_all(tenants: 1).operator_org_id)
+    mount =
+      build_operator_mount(Samen.WebTest.Operator.Seeds.seed_all(tenants: 1).operator_org_id)
+
     html = render_switcher(%{mount: mount, org_id: nil, return_to: "/broker"})
 
     assert html =~ "/operator/accounts"

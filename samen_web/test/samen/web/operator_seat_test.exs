@@ -172,7 +172,10 @@ defmodule Samen.Web.OperatorSeatTest do
   # ==========================================================================
 
   test "the settings sidebar offers the console entry to an operator SEAT" do
-    html = render_settings_sidebar(tenant_mount(%{operator_workspace: "Samenerp Ops", operator_seat: :operator_admin}))
+    html =
+      render_settings_sidebar(
+        tenant_mount(%{operator_workspace: "Samenerp Ops", operator_seat: :operator_admin})
+      )
 
     assert html =~ ~s(id="operator-console-entry")
     assert html =~ "/operator/accounts"
@@ -189,11 +192,63 @@ defmodule Samen.Web.OperatorSeatTest do
   end
 
   defp render_settings_sidebar(mount) do
-    %{mount: mount, org_id: "11111111-0000-4000-8000-000000000001", user_id: nil, active: :profile, __changed__: %{}}
+    %{
+      mount: mount,
+      org_id: "11111111-0000-4000-8000-000000000001",
+      user_id: nil,
+      active: :profile,
+      __changed__: %{}
+    }
     |> Samen.Web.Settings.Live.settings_sidebar()
     |> Phoenix.HTML.Safe.to_iodata()
     |> IO.iodata_to_binary()
   end
 
   defp socket, do: %Phoenix.LiveView.Socket{}
+
+  # ==========================================================================
+  # The footer's "Act as a tenant →" list — the SAME runtime-only stash, a different fact:
+  # the orgs the session may actually switch to (`POST /session/org/<id>` refuses the rest).
+  # ==========================================================================
+
+  @act_as_app :samen_web_act_as_probe
+
+  defp operator_mount(labels \\ %{}) do
+    Mount.new(:operator, Samen.WebTest.Crm, Samen.WebTest.Repo,
+      plane: Plane.tenant(),
+      labels: Map.merge(%{otp_app: @act_as_app}, labels)
+    )
+  end
+
+  test "assign_mount/2 stashes the session's authorized orgs on an ARMED operator mount" do
+    Application.put_env(@act_as_app, :auth_required?, true)
+    on_exit(fn -> Application.delete_env(@act_as_app, :auth_required?) end)
+
+    mount = operator_mount()
+    socket = socket() |> Live.assign_mount(session_for(mount))
+
+    # Present and EMPTY for a session with no membership: "belongs to nothing" must hide every
+    # entry, which an ABSENT label (no filter at all) would not do.
+    assert Mount.label(socket.assigns.samen_mount, :act_as_orgs, :absent) == []
+  end
+
+  test "RED: a DISARMED host stashes nothing — the dev act-as convenience is unchanged" do
+    Application.put_env(@act_as_app, :auth_required?, false)
+    on_exit(fn -> Application.delete_env(@act_as_app, :auth_required?) end)
+
+    mount = operator_mount()
+    socket = socket() |> Live.assign_mount(session_for(mount))
+
+    assert Mount.label(socket.assigns.samen_mount, :act_as_orgs, :absent) == :absent
+  end
+
+  test "RED: a TENANT mount is never asked (its switcher is its own workspace list)" do
+    Application.put_env(@act_as_app, :auth_required?, true)
+    on_exit(fn -> Application.delete_env(@act_as_app, :auth_required?) end)
+
+    mount = tenant_mount(%{otp_app: @act_as_app})
+    socket = socket() |> Live.assign_mount(session_for(mount))
+
+    assert Mount.label(socket.assigns.samen_mount, :act_as_orgs, :absent) == :absent
+  end
 end
