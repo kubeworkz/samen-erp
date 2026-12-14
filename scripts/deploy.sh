@@ -52,6 +52,18 @@
 #   any CR is stripped before they go out. The runner-less path therefore does not depend on the
 #   operator's line-ending settings, and a dirty local copy can never be what gets deployed.
 #
+# THE DEBRIS GATE (step 2b, after the gate above and before the ssh)
+#   scripts/check-seed-debris.sh runs the four seed-debris counts read-only against production and
+#   exits 1 when one is not 0, 2 when it cannot read them. Either one refuses the deploy, so a
+#   deploy never carries seed debris forward and never disagrees with the cron/CI check. The script
+#   is read from the TARGET COMMIT's blob (CR stripped, like deploy-prod.sh). The counts in the
+#   table it prints are summed here as well: a script that always exits 0 (like the one before
+#   c1bbb281) cannot gate, and its counts would otherwise be ignored. No text of the script is
+#   matched, so editing its wording or layout cannot break this gate.
+#   The workflow path (.github/workflows/deploy.yml) runs deploy-prod.sh on the server, which
+#   gates on the same script with --local (docker exec instead of ssh) before it builds. Both
+#   paths therefore run the same SQL; neither re-implements it.
+#
 # NOT VERIFIED BY THIS SCRIPT: deploy-prod.sh's own server-side gates (health, migrations, smoke,
 #   secrets) and its rollback. Those still run and still decide — this script adds no trust in them.
 #
@@ -284,6 +296,56 @@ else
   esac
 fi
 
+# ── 2b. gate: no seed debris in production ───────────────────────────────────
+# A deploy must not carry a dirty database forward, and it must not disagree with the check a
+# cron job or a CI step runs. scripts/check-seed-debris.sh sends the four counts read-only and
+# exits 1 when one is not 0, 2 when it cannot read them — either one refuses the deploy.
+# The script comes from the TARGET COMMIT's blob for the same reason deploy-prod.sh does: a CRLF
+# checkout would make bash mis-parse its first `set -o pipefail` line, which would look like a
+# debris failure. Both temp files are removed on every exit path.
+cleanup_tmp() {
+  [ -z "${DEBRIS_TMP:-}" ] || rm -f "$DEBRIS_TMP"
+  [ -z "${SCRIPT_TMP:-}" ] || rm -f "$SCRIPT_TMP"
+  return 0
+}
+trap cleanup_tmp EXIT
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  log "gate: --dry-run would also run this, just before the ssh (it fails the deploy on a non-zero count):"
+  printf '  DEBRIS_TMP=$(mktemp /tmp/samen-seed-debris.XXXXXX)\n  git show %s:scripts/check-seed-debris.sh | sed "s/\\r$//" > "$DEBRIS_TMP"\n  bash "$DEBRIS_TMP"   # exit 1 or 2 => die, nothing is sent\n  # then: sum the four counts under the dashed line of that table, and die on a sum that is not 0\n' "$SHORT"
+else
+  DEBRIS_TMP="$(mktemp "${TMPDIR:-/tmp}/samen-seed-debris.XXXXXX")" \
+    || die "could not create a temp file for scripts/check-seed-debris.sh"
+  git -C "$REPO_ROOT" show "$SHA:scripts/check-seed-debris.sh" 2>/dev/null | sed 's/\r$//' > "$DEBRIS_TMP"
+  [ "$?" -eq 0 ] && [ -s "$DEBRIS_TMP" ] \
+    || die "could not read scripts/check-seed-debris.sh from $SHORT (git show failed) — refusing to deploy without the debris check"
+  # A script from before c1bbb281 prints the counts and ALWAYS exits 0, so it cannot gate a deploy
+  # by itself — hit for real while adding this gate: deploying 3c17a7a ran the old script, showed
+  # 1/1/1/0, and the deploy went ahead. So this gate ALSO reads the four counts from the table the
+  # script prints, and refuses on their sum. An always-zero script can therefore not hide debris.
+  # Nothing below matches the script's wording or layout, so editing its messages is harmless.
+  log "gate: checking production for seed debris (scripts/check-seed-debris.sh, read-only) ..."
+  DEBRIS_RC=0
+  DEBRIS_OUT="$(bash "$DEBRIS_TMP" 2>&1)" || DEBRIS_RC=$?
+  printf '%s\n' "$DEBRIS_OUT"
+  [ "$DEBRIS_RC" -eq 0 ] \
+    || die "gate: seed-debris check FAILED on production (exit $DEBRIS_RC) — the counts above are not all 0; the deploy would carry them forward. Look at them first, then re-run."
+  # The data row is the line under the dashed separator. `BAD` means the row held something that is
+  # not a number, which is as unusable as no row at all.
+  DEBRIS_SUM="$(printf '%s\n' "$DEBRIS_OUT" | awk '/^-+(\+-+)+$/ { getline; if ($0 !~ /^[0-9 |]+$/) { print "BAD"; exit } s = 0; n = split($0, f, /[^0-9]+/); for (i = 1; i <= n; i++) s += f[i]; print s; exit }')"
+  case "$DEBRIS_SUM" in
+    '')
+      die "gate: could not read the counts from the check's output, so the deploy cannot confirm production is clean — the script must print the count table"
+      ;;
+    BAD)
+      die "gate: the count row holds something other than numbers, so the deploy cannot confirm production is clean"
+      ;;
+  esac
+  [ "$DEBRIS_SUM" -eq 0 ] \
+    || die "gate: the check printed $DEBRIS_SUM row(s) of seed debris and still exited 0, so it does not gate on its own counts — the deploy refuses. Read the counts above first."
+  log "gate: no seed debris in production ✔ (the four counts above are all 0)"
+fi
+
 # ── 3. transport: the same ssh the workflow performs ─────────────────────────
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=15)
 [ -n "$KEY" ] && SSH_OPTS+=(-i "$KEY")
@@ -312,7 +374,6 @@ fi
 # reported here, not mistaken for a server-side deploy failure halfway through.
 SCRIPT_TMP="$(mktemp "${TMPDIR:-/tmp}/samen-deploy-prod.XXXXXX")" \
   || die "could not create a temp file for the deploy script"
-trap 'rm -f "$SCRIPT_TMP"' EXIT
 git -C "$REPO_ROOT" show "$SHA:scripts/deploy-prod.sh" 2>/dev/null | sed 's/\r$//' > "$SCRIPT_TMP"
 [ "$?" -eq 0 ] && [ -s "$SCRIPT_TMP" ] \
   || die "could not read scripts/deploy-prod.sh from $SHORT (git show failed) — nothing was sent"

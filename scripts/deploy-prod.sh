@@ -19,6 +19,8 @@
 #
 # Gates (any failure after the container swap ⇒ automatic rollback to the
 # :previous image, exit 1):
+#   0. no seed debris: scripts/check-seed-debris.sh --local (same SQL as the
+#      operator path; runs BEFORE the build, so a dirty database costs nothing)
 #   1. compose config resolves (env files present, YAML valid)
 #   2. docker build succeeds (pre-swap ⇒ old container keeps serving)
 #   3. container reaches healthz=healthy within 120s
@@ -158,6 +160,37 @@ git -c advice.detachedHead=false reset --hard --quiet "$TARGET_SHA"
 # Compose resolves BOTH env files + skips the legacy nginx service (profiles).
 (cd "$APP_DIR" && docker compose -f docker-compose.prod.yml config -q) \
   || die "docker compose config failed — env files / compose YAML broken"
+
+# ── 4b. gate: no seed debris (pre-build, pre-swap) ──────────────────────────
+# The operator path (scripts/deploy.sh) gates on this same script over ssh. A workflow dispatch
+# runs ONLY this script, so without this step the routine path would deploy with no debris gate.
+# `--local` sends the same SQL through `docker exec` instead, because this host IS the database
+# host and the crash-free way to ask it is not an ssh hop to itself. Fail-honest: an absent, or
+# gated-less, script refuses the deploy rather than quietly dropping the gate.
+DEBRIS_SCRIPT="$REPO/scripts/check-seed-debris.sh"
+[ -f "$DEBRIS_SCRIPT" ] \
+  || die "scripts/check-seed-debris.sh is missing from $TARGET_SHORT — refusing to deploy without the debris gate"
+log "gate: checking for seed debris (scripts/check-seed-debris.sh --local, read-only) ..."
+DEBRIS_RC=0
+DEBRIS_OUT="$(bash "$DEBRIS_SCRIPT" --local 2>&1)" || DEBRIS_RC=$?
+printf '%s\n' "$DEBRIS_OUT"
+[ "$DEBRIS_RC" -eq 0 ] \
+  || die "gate: seed-debris check FAILED (exit $DEBRIS_RC) — the counts above are not all 0; a deploy must not carry seed debris forward. Nothing was built or swapped."
+# A script that predates c1bbb281 prints the counts and always exits 0, so its exit alone cannot
+# gate. The four counts are read here as well, and their sum must be 0. No text of the script is
+# matched, so an edit to its wording or layout cannot break this.
+DEBRIS_SUM="$(printf '%s\n' "$DEBRIS_OUT" | awk '/^-+(\+-+)+$/ { getline; if ($0 !~ /^[0-9 |]+$/) { print "BAD"; exit } s = 0; n = split($0, f, /[^0-9]+/); for (i = 1; i <= n; i++) s += f[i]; print s; exit }')"
+case "$DEBRIS_SUM" in
+  '')
+    die "gate: could not read the counts from the check's output, so the deploy cannot confirm the database is clean — the script must print the count table. Nothing was built or swapped."
+    ;;
+  BAD)
+    die "gate: the count row holds something other than numbers, so the deploy cannot confirm the database is clean. Nothing was built or swapped."
+    ;;
+esac
+[ "$DEBRIS_SUM" -eq 0 ] \
+  || die "gate: the check printed $DEBRIS_SUM row(s) of seed debris and still exited 0, so it does not gate on its own counts — nothing was built or swapped. Read the counts above first."
+log "gate: no seed debris ✔ (the four counts above are all 0)"
 
 # ── 5. build (pre-swap: a failure here leaves the old container serving) ─────
 PHASE="built"

@@ -52,6 +52,11 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
   then `COMMIT`; every count should be 0. A number that is not 0 needs a look
   before anything is deleted. The script exits 0 when every count is 0 and 1
   when one is not, so a cron job or a CI step can use it as a gate.
+
+  On the server itself, `scripts/check-seed-debris.sh --local` sends the same
+  query through `docker exec` instead of ssh. `scripts/deploy-prod.sh` calls it
+  that way before it builds, so a deploy refuses to run when a count is not 0 —
+  both deploy paths run one query, not two copies of it.
   """
 
   use Mix.Task

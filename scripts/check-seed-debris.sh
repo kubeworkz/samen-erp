@@ -7,7 +7,14 @@
 # script sends the counts as ONE query inside `BEGIN READ ONLY`, so the server
 # refuses any write.
 #
-#   scripts/check-seed-debris.sh
+#   scripts/check-seed-debris.sh            # from an operator machine: over ssh
+#   scripts/check-seed-debris.sh --local    # ON the server: through docker exec
+#
+# BOTH MODES SEND THE SAME SQL. --local exists because a workflow dispatch runs
+# scripts/deploy-prod.sh on the server, where there is no ssh hop to make (the
+# database container is on the same host), and because the server cannot ssh to
+# itself. scripts/deploy-prod.sh calls `--local` before the swap, so a dispatch
+# and an operator deploy are gated by one query, not two copies of it.
 #
 # Exit status, so a cron job or a CI step can use it as a gate:
 #   0  every count is 0
@@ -15,7 +22,7 @@
 #   2  the counts could not be read (connection or output problem)
 #
 # Overridable from the environment:
-#   DEPLOY_HOST      ssh target           (default: ubuntu@65.109.232.89)
+#   DEPLOY_HOST      ssh target           (default: ubuntu@65.109.232.89; ssh mode only)
 #   DB_CONTAINER     database container   (default: samenerp-db-1)
 #   DB_NAME          database name        (default: samenerp)
 #   DB_USER          database role        (default: postgres)
@@ -24,6 +31,29 @@
 # It prints counts only — no ids, emails or other values. Every count should be
 # 0; a number that is not 0 needs a look before anything is deleted.
 set -euo pipefail
+
+usage() {
+  sed -n '/^#   scripts\/check-seed-debris.sh/,/^# Exit status/p' "${BASH_SOURCE[0]}" |
+    sed 's/^# \{0,1\}//'
+}
+
+LOCAL=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --local)
+      LOCAL=1
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "check-seed-debris: unknown argument: $1 (try --help)" >&2
+      exit 2
+      ;;
+  esac
+done
 
 HOST="${DEPLOY_HOST:-ubuntu@65.109.232.89}"
 DB_CONTAINER="${DB_CONTAINER:-samenerp-db-1}"
@@ -59,19 +89,26 @@ COMMIT;
 SQL
 )"
 
-# The SQL travels on stdin, so nothing is written to the host or the container.
-# The output is kept so the counts can be checked without a second query.
+# The SQL travels on stdin in both modes, so nothing is written to the host or
+# the container. The output is kept so the counts can be checked without a
+# second query.
 set +e
-OUTPUT="$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
-  "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
-  <<<"$SQL")"
-SSH_STATUS=$?
+if [ "$LOCAL" -eq 1 ]; then
+  OUTPUT="$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" \
+    -v ON_ERROR_STOP=1 -f - <<<"$SQL")"
+  RUN_STATUS=$?
+else
+  OUTPUT="$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
+    "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
+    <<<"$SQL")"
+  RUN_STATUS=$?
+fi
 set -e
 
 printf '%s\n' "$OUTPUT"
 
-if [ "$SSH_STATUS" -ne 0 ]; then
-  echo "check-seed-debris: the query did not run (ssh/psql exit $SSH_STATUS)" >&2
+if [ "$RUN_STATUS" -ne 0 ]; then
+  echo "check-seed-debris: the query did not run (exit $RUN_STATUS)" >&2
   exit 2
 fi
 
