@@ -28,6 +28,7 @@ env:
 # which reads CI's verdict for a SHA, saw no result at all. A push now gets its OWN group
 # (github.run_id), so no push can displace another push's run. Pull requests keep the ref-keyed
 # group, where superseding an outdated run is exactly what you want.
+# A run that is still waiting also keeps its place: no later push ever joins its group.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
