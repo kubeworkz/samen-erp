@@ -1,0 +1,89 @@
+name: Seed debris
+
+# Scheduled check for seed debris in production — a deploy must never be the
+# first thing that finds it.
+#
+# `scripts/check-seed-debris.sh` runs the four seed-debris counts read-only over
+# ssh and exits 0 only when every count is 0: 1 when one is not, 2 when it
+# cannot read them. This workflow runs that script on a schedule, so a dirty
+# database turns up in the Actions tab (and in the run summary) before an
+# operator starts a deploy that would refuse hours later. Both deploy paths
+# gate on the SAME script, so the answer here is the answer a deploy gets.
+#
+# It uses the same DEPLOY_SSH_KEY secret and pinned host key as deploy.yml.
+# Read-only: the SQL runs inside `BEGIN READ ONLY`.
+#
+# A red run means: look at the four counts before the next deploy. Nothing is
+# deleted by this workflow.
+
+on:
+  schedule:
+    # 06:17 UTC every day. Off the hour, so it does not queue behind the
+    # on-the-hour load on GitHub's hosted runners.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seed-debris-check
+  cancel-in-progress: false
+
+env:
+  DEPLOY_HOST: ubuntu@65.109.232.89
+
+jobs:
+  check:
+    name: Check production for seed debris
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      # The check reads the counts over ssh, so the runner needs the deploy key
+      # and the pinned host key. The script calls plain `ssh` and takes no key
+      # option, so ~/.ssh/config names the key for that host; ssh then finds it
+      # without an agent, and nothing has to carry a socket between steps.
+      - name: Install deploy key + pin host key
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' '65.109.232.89 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCica1GLo+FC+WEsWXNn5IFKLeZ63y3HJHAOFP+XkgO' \
+            >> ~/.ssh/known_hosts
+          printf '%s\n' 'Host 65.109.232.89' '  IdentityFile ~/.ssh/deploy_key' '  IdentitiesOnly yes' \
+            >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      # Exit 0 = every count is 0. Anything else is a failed run, with a note
+      # that names which case it is. The script prints the counts; this step
+      # does not parse them.
+      - name: Check for seed debris
+        run: |
+          set -o pipefail
+          RC=0
+          bash scripts/check-seed-debris.sh || RC=$?
+          case "$RC" in
+            0)
+              echo '### Seed debris: all four counts are 0 ✔' >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            1)
+              echo '### Seed debris found — the counts above are not all 0' >> "$GITHUB_STEP_SUMMARY"
+              echo 'A deploy will refuse until they are 0. Read the counts above before deleting anything.' >> "$GITHUB_STEP_SUMMARY"
+              echo '::error::seed debris found in production (check exit 1) — a deploy will refuse until the counts are 0'
+              exit 1
+              ;;
+            *)
+              echo "### Seed-debris check could not read the counts (exit $RC)" >> "$GITHUB_STEP_SUMMARY"
+              echo 'This is not a pass: the database was not checked. Look at the ssh/psql error above.' >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::seed-debris check could not read the counts (exit $RC) — the database was not checked"
+              exit 1
+              ;;
+          esac

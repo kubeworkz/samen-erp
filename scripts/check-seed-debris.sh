@@ -28,6 +28,9 @@
 #   1  at least one count is not 0
 #   2  the counts could not be read (connection or output problem)
 #
+# It runs on a schedule in .github/workflows/seed-debris.yml (daily), so debris
+# turns up in the Actions tab before an operator starts a deploy.
+#
 # Overridable from the environment:
 #   DEPLOY_HOST      ssh target           (default: ubuntu@65.109.232.89; ssh mode only)
 #   DB_CONTAINER     database container   (default: samenerp-db-1)
