@@ -1,10 +1,17 @@
 name: Test Suites
 
-# The two DB-backed suites behind the Banking import work, run on EVERY push
-# (any branch) in their own parallel runners. The CI workflow's Full gate also
-# runs these suites inside its ~90-minute verifier sequence, but only on main;
-# this workflow makes a regression visible on the push that introduced it,
-# without waiting for — or paying for — the whole gate.
+# The two DB-backed suites (samen_core, samenerp) on every push to a branch that
+# is NOT main, in their own parallel runners, so a regression is visible on the
+# commit that introduced it instead of when someone finally runs the whole gate.
+#
+# On main this workflow runs NOTHING. ci.yml's full job already runs both suites:
+# its `core` tier IS samen_core's suite (`mix test --warnings-as-errors`) and its
+# `samenerp` tier runs samenerp's gate, which ends in the same `mix test`. Which of
+# them a push needs is decided by scripts/ci_tiers.sh from the diff, so the answer
+# on main is the same suites, chosen once. Running this workflow there too started
+# a second pair of runners at the same second for that same answer (observed on
+# 135472e1/fdd97b7d: Test Suites and Full CI side by side), so a push to main paid
+# twice. Branches keep it: it is the cheap signal before the full gate's turn.
 on:
   push:
   workflow_dispatch:
@@ -18,11 +25,11 @@ env:
   PGPORT: "5432"
   PGUSER: runner
 
-# ONE RUN PER PUSH TO MAIN, as ci.yml now does. A group keyed on the ref alone let the next
-# push to main drop the run it found (cancel-in-progress: true), so a queued suite never
-# reported: 77c0bcea's Test Suites went to "cancelled" when 4283317e landed. A push to main
-# carries github.run_id, so its run shares a group with nothing. Every other push still
-# cancels its own older run on that branch, which is what keeps a feature branch cheap.
+# ONE RUN PER BRANCH, cancelling the older one: a feature branch is cheap because a
+# superseded push stops paying for a suite nobody will read. The run_id arm for main is
+# kept from the earlier fix (77c0bcea's Test Suites went "cancelled" with 0 jobs when
+# 4283317e landed) even though main now runs no job here: if main ever runs this workflow
+# again, a waiting run must still keep its place instead of being dropped.
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && github.run_id || 'shared' }}
   cancel-in-progress: true
@@ -30,6 +37,8 @@ concurrency:
 jobs:
   test:
     name: Test (${{ matrix.app }})
+    # Skipped on main — see the header. A branch push, a manual dispatch and a PR keep it.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
