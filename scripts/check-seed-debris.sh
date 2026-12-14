@@ -9,6 +9,11 @@
 #
 #   scripts/check-seed-debris.sh
 #
+# Exit status, so a cron job or a CI step can use it as a gate:
+#   0  every count is 0
+#   1  at least one count is not 0
+#   2  the counts could not be read (connection or output problem)
+#
 # Overridable from the environment:
 #   DEPLOY_HOST      ssh target           (default: ubuntu@65.109.232.89)
 #   DB_CONTAINER     database container   (default: samenerp-db-1)
@@ -55,6 +60,45 @@ SQL
 )"
 
 # The SQL travels on stdin, so nothing is written to the host or the container.
-ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
+# The output is kept so the counts can be checked without a second query.
+set +e
+OUTPUT="$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$HOST" \
   "docker exec -i $DB_CONTAINER psql -U $DB_USER -d $DB_NAME -v ON_ERROR_STOP=1 -f -" \
-  <<<"$SQL"
+  <<<"$SQL")"
+SSH_STATUS=$?
+set -e
+
+printf '%s\n' "$OUTPUT"
+
+if [ "$SSH_STATUS" -ne 0 ]; then
+  echo "check-seed-debris: the query did not run (ssh/psql exit $SSH_STATUS)" >&2
+  exit 2
+fi
+
+# The counts are the row under the dashed separator of the single result set.
+ROW="$(printf '%s\n' "$OUTPUT" | awk '/^-+(\+-+)+$/ { getline; print; exit }')"
+
+if [ -z "$ROW" ]; then
+  echo "check-seed-debris: could not read the counts from the output" >&2
+  exit 2
+fi
+
+DEBRIS=0
+for VALUE in $(printf '%s\n' "$ROW" | tr '|' ' '); do
+  case "$VALUE" in
+    '' ) ;;
+    0 ) ;;
+    *[!0-9]* )
+      echo "check-seed-debris: unexpected count value: $VALUE" >&2
+      exit 2
+      ;;
+    * ) DEBRIS=$((DEBRIS + VALUE)) ;;
+  esac
+done
+
+if [ "$DEBRIS" -ne 0 ]; then
+  echo "check-seed-debris: FAIL — $DEBRIS row(s) in total are seed debris" >&2
+  exit 1
+fi
+
+exit 0

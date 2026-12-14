@@ -50,7 +50,8 @@ defmodule Mix.Tasks.Samenerp.SeedDebris do
   It sends the SQL on stdin, so nothing is written to the host or the container,
   and it prints counts only. The server answers `BEGIN`, the row of four counts,
   then `COMMIT`; every count should be 0. A number that is not 0 needs a look
-  before anything is deleted.
+  before anything is deleted. The script exits 0 when every count is 0 and 1
+  when one is not, so a cron job or a CI step can use it as a gate.
   """
 
   use Mix.Task
