@@ -46,6 +46,16 @@ skip_tier() {
   return 0
 }
 
+# ensure_core_deps — a tier that runs `mix` in samen_core must work ALONE.
+# The `core` tier fetches the deps as part of running the suite. A subset that skips core but
+# still calls `mix` (verifiers, ai) had nothing fetched and died in seconds with "** (Mix) Can't
+# continue due to errors on dependencies" — observed on 135472e1, where the CI job narrowed to
+# `harness,verifiers`. Tiers are documented as INDEPENDENT, so each one that needs deps gets
+# them here. Idempotent, and cheap when they are already fetched.
+ensure_core_deps() {
+  ( cd "$REPO_ROOT/samen_core" && mix deps.get --quiet )
+}
+
 # The vocabulary is CLOSED and validated: an unknown or empty selection is a typo, and a typo that
 # silently ran (almost) nothing while printing ALL PASSED is the exact failure this gate exists to
 # prevent. Refuse instead — a subset you cannot name is a subset you cannot reason about.
@@ -249,6 +259,7 @@ else
 fi
 
 if ! skip_tier ai "the AI runtime eval + mask-leak red-team tier (ADR-043 D8)"; then
+ensure_core_deps
 # --- AI runtime eval + mask-leak red-team tier (ADR-043 §10 / D8, T72) -----------------
 # The PERMANENT D8 CI tier — a keyless, deterministic runtime eval of the AI plane, wired
 # as a first-class ROOT-gate step (like the samen_core suite / the demo verifier gate) so a
@@ -280,6 +291,7 @@ echo "==> AI eval tier: PASSED"
 fi
 
 if ! skip_tier verifiers "the whole-tree verifiers (agent_coverage · tool_actor_identity · tool_surface · replay_schema · analytics_producer · db_boot)"; then
+ensure_core_deps
 # --- agent-coverage verifier (ADR-047 A7 / §9#6) --------------------------------------
 # The agent loop A1-A6 built is made SELF-DEFENDING here. `mix samen.verify.agent_coverage`
 # runs from samen_core but scans the WHOLE umbrella tree (the anti-bypass probe technique),
