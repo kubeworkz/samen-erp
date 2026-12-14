@@ -653,6 +653,22 @@ bash "$REPO_ROOT/scripts/ci_tiers_test.sh"
 echo "==> ci_tiers mapping regression: PASSED"
 bash "$REPO_ROOT/scripts/deploy_test.sh"
 echo "==> deploy.sh narrowing regression: PASSED"
+
+# --- Seed-debris check: --self-test contract (three callers trust it) --------------------
+# scripts/check-seed-debris.sh is now called by scripts/deploy.sh, scripts/deploy-prod.sh AND
+# .github/workflows/seed-debris.yml. Both deploy gates run `--self-test` FIRST and refuse the
+# target unless it exits exactly 1, because a script that always exits 0 cannot gate a release.
+# `--self-test` feeds a fixed table with known debris through the script's own parser, so an edit
+# to the parser — or to the sample table it reads — could turn that 1 into 0 or 2, and nobody would
+# see it until a release was refused, or until a dirty database was waved through. Pinned here, in
+# the harness tier, which is part of EVERY narrowed set's baseline: the gate cannot be narrowed
+# without re-certifying it. Ships with two negative controls (sample debris zeroed ⇒ 0, a word in
+# the row ⇒ 2), so the assertions cannot pass by accident. No DB, no ssh, no network; under a
+# second.
+echo ""
+echo "==> Running seed-debris --self-test contract regression (the verdict all three callers trust)"
+bash "$REPO_ROOT/scripts/seed_debris_selftest_test.sh"
+echo "==> seed-debris --self-test contract regression: PASSED"
 fi
 
 # --- WS-E sabotage harness (E2i.1) — permanent OPT-IN step (SAMEN_SABOTAGE=1) ---
