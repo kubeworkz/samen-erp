@@ -20,7 +20,11 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #
 # WHO MAY PICK A SUBSET is deliberately not decided here. scripts/ci_tiers.sh derives a tier
 # set from a diff and returns `all` (i.e. refuses to narrow) for any path it cannot vouch
-# for; scripts/deploy.sh is the caller that relies on it. CI always runs `all`.
+# for. That mapper is the only decider, and both callers use it: scripts/deploy.sh for
+# --local-gate, and CI's `tiers` job for the push diff, whose answer arrives here as
+# SAMEN_CI_TIERS. So a CI run can also cover a subset. Two things keep that honest: ci.yml puts
+# the tier set in the job name ("Full CI (<tiers>)"), and scripts/deploy.sh accepts only a job
+# that ran the whole gate — a narrowed CI green never counts as the full verdict.
 # NOTE the `-` (not `:-`): an UNSET variable means `all` (CI and every existing caller), but an
 # explicitly EMPTY one is a typo and must be rejected — `:-` would silently turn `SAMEN_CI_TIERS=`
 # into a full run, and a knob that cannot express "you made a mistake" is not fail-closed.

@@ -44,6 +44,13 @@
 #   A narrowed run is never dressed up as the full gate: ci.sh labels its verdict `TIER SUBSET`,
 #   and this script logs which tiers were skipped and on what basis they could be skipped.
 #
+#   Narrowing also happens in CI (its `tiers` job derives a set for the push diff and puts it in
+#   the gate job's NAME, "Full CI (<tiers>)"), so the DEFAULT gate reads that name and accepts
+#   only "Full CI" (runs from before this, which ran everything) or "Full CI (all)". A run named
+#   "Full CI (core)" and the like is a narrowed green: it is REFUSED here as a full verdict, and
+#   the message names the tiers it did cover. Use --local-gate --full-gate, or wait for a run
+#   named "Full CI (all)".
+#
 # LINE ENDINGS (why the script does not come from the working copy)
 #   deploy-prod.sh reaches the server on STDIN, so the server's bash parses those bytes verbatim.
 #   A CRLF checkout — `core.autocrlf=true` on Windows — makes `set -o pipefail\r` fail before
@@ -281,7 +288,27 @@ else
   RUN_ID="$(printf '%s' "$VERDICT" | cut -d'|' -f2)"
   case "$STATE" in
     success)
-      log "gate: CI run $RUN_ID concluded SUCCESS for $SHORT ✔"
+      # A CI success is a verdict for the WHOLE gate only if the job that passed ran the whole
+      # gate. ci.yml names that job "Full CI (<tiers>)" (see its `tiers` job), so the tier set a
+      # run actually executed is readable from the API without opening a log. A narrowed run —
+      # docs, tooling — is a green that must not be debited as the full gate: it never ran the app
+      # tiers. Runs from before that change are named plainly "Full CI" and did run everything, so
+      # they still count.
+      GATE_JOB="$(gh api "repos/$SLUG/actions/runs/$RUN_ID/jobs?per_page=100" \
+        --jq '[.jobs[] | select(.name | startswith("Full CI"))] | sort_by(.started_at) | reverse | .[0].name // ""' 2>/dev/null)"
+      case "$GATE_JOB" in
+        "Full CI" | "Full CI (all)")
+          log "gate: CI run $RUN_ID concluded SUCCESS for $SHORT ✔ (\"$GATE_JOB\" — the full gate)"
+          ;;
+        "")
+          die "could not read which job CI run $RUN_ID ran for $SHORT (gh auth? network?) — an unreadable run is not a full verdict. Re-run with --local-gate to run the full gate here."
+          ;;
+        *)
+          GATE_TIERS="$(printf '%s' "$GATE_JOB" | sed 's/^Full CI (\(.*\))$/\1/')"
+          log "gate: CI run $RUN_ID passed for $SHORT, but as \"$GATE_JOB\" — that is a SUBSET, not the full gate"
+          die "CI validated only '$GATE_TIERS' on $SHORT. A narrowed CI green is not a full gate: re-run with --local-gate --full-gate to run the whole gate here, or wait for a run named \"Full CI (all)\"."
+          ;;
+      esac
       ;;
     null | "")
       log "gate: CI has produced no run for $SHORT yet (queued/not started)"

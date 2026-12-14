@@ -619,11 +619,65 @@ jobs:
       - name: Build every app in MIX_ENV=prod + assemble the samenerp release
         run: bash ./scripts/prod_compile_gate.sh
 
+  # WHICH TIERS THIS PUSH NEEDS. scripts/ci_tiers.sh is the one mapper (scripts/deploy.sh already
+  # uses it): it answers `all` whenever it cannot vouch for the diff, so the default stays the whole
+  # gate and the only thing it can do is make a docs- or tooling-only push cheap. Its answer goes
+  # into the job NAME below, because that is the one place a later reader -- including
+  # scripts/deploy.sh, which refuses to count a narrowed run as a full verdict -- can read it from
+  # the API without opening a log.
+  tiers:
+    name: Tier selection
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tiers: ${{ steps.select.outputs.tiers }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          # The previous commit is the baseline. If a shallow clone does not contain it,
+          # ci_tiers.sh answers `all` (its rev-parse fails), so a short fetch costs time, never
+          # safety.
+          fetch-depth: 2
+
+      - name: Select the tiers this push requires
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            TIERS="$(bash scripts/ci_tiers.sh --since "$BEFORE" "$GITHUB_SHA")"
+          else
+            TIERS="$(bash scripts/ci_tiers.sh "$GITHUB_SHA")"
+          fi
+          echo "tiers=$TIERS" >>"$GITHUB_OUTPUT"
+          {
+            echo "### CI tier selection"
+            echo ""
+            echo "This push runs tiers: $TIERS"
+            echo ""
+            if [ "$TIERS" = "all" ]; then
+              echo "That is the FULL gate."
+            else
+              echo "That is a SUBSET: scripts/ci_tiers.sh says the diff cannot reach the rest."
+              echo "scripts/deploy.sh will NOT count this run as a full verdict for $GITHUB_SHA."
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+
   full:
-    name: Full CI
+    name: Full CI (${{ needs.tiers.outputs.tiers }})
+    needs: [tiers]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+
+    env:
+      # An empty value (the selection job printed nothing) is NOT a full run: ci.sh refuses an
+      # empty selection loudly, so a broken selector fails this job instead of passing it.
+      SAMEN_CI_TIERS: ${{ needs.tiers.outputs.tiers }}
 
     services:
       postgres:
@@ -660,7 +714,8 @@ jobs:
           psql -h 127.0.0.1 -U postgres -d postgres \
             -c 'CREATE ROLE runner LOGIN SUPERUSER CREATEDB; CREATE ROLE clank LOGIN SUPERUSER CREATEDB;'
 
-      - name: Run full CI gate
+      # The tier set is in the job name; ci.sh reads SAMEN_CI_TIERS from the job env above.
+      - name: Run the CI gate for this push's tier set
         run: bash ./ci.sh
 
       - name: Upload CI diagnostics

@@ -39,14 +39,24 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # --- the fake `gh` ------------------------------------------------------------------------------
-# deploy.sh's baseline derivation makes exactly two gh calls. Both are answered locally, so this
-# test never touches the network or a real GitHub account. FAKE_GH_SHA empty ⇒ "CI published no
-# successful run", which is a refusal to narrow, not an error.
+# Every gh call deploy.sh makes is answered here, so this test never touches the network or a real
+# GitHub account. Each branch prints what the REAL command would print after its own --jq is
+# applied, because the fake ignores the flag. FAKE_GH_SHA empty ⇒ "CI published no successful run"
+# (a refusal to narrow, not an error); head_sha=… ⇒ CI's verdict for that commit; …/jobs ⇒ the name
+# of the gate job, which is where ci.yml records the tier set the run actually executed.
 mkdir -p "$FIXBIN"
 cat >"$FIXBIN/gh" <<'FAKE_GH'
 #!/bin/sh
 case "$*" in
+  *"head_sha="*) printf 'success|777|2026-12-14T00:00:00Z\n' ;;
+  *"status=success"*)
+    [ -n "${FAKE_GH_SHA:-}" ] || exit 1
+    printf '%s\n' "$FAKE_GH_SHA"
+    ;;
+  *"/jobs"*) printf '%s\n' "${FAKE_GH_JOB:-}" ;;
   *actions/workflows*)
+    # Bare workflow probe (the instrument's own self-check) and any run list this test does not
+    # answer specifically.
     [ -n "${FAKE_GH_SHA:-}" ] || exit 1
     printf '%s\n' "$FAKE_GH_SHA"
     ;;
@@ -114,6 +124,7 @@ LAST_OUT=""
 LAST_TIERS=""
 STUB_EXIT=0
 FAKE_GH_SHA=""
+FAKE_GH_JOB=""
 
 run_deploy() { # <args...> — the REAL deploy.sh, in the fixture, with the stub gate
   : >"$STUB_LOG"
@@ -121,7 +132,8 @@ run_deploy() { # <args...> — the REAL deploy.sh, in the fixture, with the stub
     # SAMEN_CI_TIERS unset so "<unset>" really means deploy.sh chose the full gate.
     unset SAMEN_CI_TIERS
     cd "$FIX" &&
-      PATH="$FIXBIN:$PATH" FAKE_GH_SHA="$FAKE_GH_SHA" STUB_LOG="$STUB_LOG" STUB_EXIT="$STUB_EXIT" \
+      PATH="$FIXBIN:$PATH" FAKE_GH_SHA="$FAKE_GH_SHA" FAKE_GH_JOB="$FAKE_GH_JOB" \
+        STUB_LOG="$STUB_LOG" STUB_EXIT="$STUB_EXIT" \
         bash scripts/deploy.sh "$@"
   ) >"$OUT" 2>&1
   LAST_RC=$?
@@ -256,6 +268,41 @@ check "--since without --local-gate is refused" "$OK" "yes"
 run_deploy --sha "$SPIKE_TIP" --full-gate
 [[ "$LAST_RC" -ne 0 ]] && OK=yes || OK=no
 check "--full-gate without --local-gate is refused" "$OK" "yes"
+
+# --- 6. a NARROWED CI success is never a full verdict -------------------------------------------
+# ci.yml runs the whole gate only when scripts/ci_tiers.sh answers `all`, and it records the tier
+# set it ran in the job name. A `success` for a docs- or tooling-only push therefore covers a
+# SUBSET of the gate, and deploy must not debit it as the full gate — the same lie as accepting a
+# gate script that always exits 0.
+echo "== 6. a narrowed CI success is not a full verdict =="
+
+at "$SPIKE_TIP"
+FAKE_GH_JOB="Full CI (harness,verifiers)"
+run_deploy --sha "$SPIKE_TIP" --dry-run
+[[ "$LAST_RC" -ne 0 ]] && OK=yes || OK=no
+check "a narrowed CI success refuses the deploy" "$OK" "yes"
+check_out_has "and names the tiers CI actually ran" "harness,verifiers"
+check_out_has "and says a narrowed green is not a full gate" "not a full gate"
+check_out_lacks "and never claims the full gate" "— the full gate"
+
+FAKE_GH_JOB="Full CI (core)"
+run_deploy --sha "$SPIKE_TIP" --dry-run
+check_out_has "a docs-only (core) CI success is refused too" "not a full gate"
+
+FAKE_GH_JOB="Full CI (all)"
+run_deploy --sha "$SPIKE_TIP" --dry-run
+check_out_has "a full-gate CI success is accepted" "— the full gate"
+
+FAKE_GH_JOB="Full CI"
+run_deploy --sha "$SPIKE_TIP" --dry-run
+check_out_has "a pre-narrowing run (job \"Full CI\") still counts as the full gate" "— the full gate"
+
+# A run whose job list cannot be read is not a pass either (fail closed).
+FAKE_GH_JOB=""
+run_deploy --sha "$SPIKE_TIP" --dry-run
+[[ "$LAST_RC" -ne 0 ]] && OK=yes || OK=no
+check "an unreadable gate job refuses the deploy (fail closed)" "$OK" "yes"
+check_out_has "and says an unreadable run is not a verdict" "an unreadable run is not a full verdict"
 
 # --- verdict ------------------------------------------------------------------------------------
 echo
