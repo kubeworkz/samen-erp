@@ -11,8 +11,10 @@
 # WHAT IT PROVES — driving the REAL script, on throwaway copies of it (only the /tmp paths are
 # rewritten into the sandbox, so the real /tmp deploy log + deployed-sha file are never touched):
 #   1. HEAD → TARGET is docs/CI-only (including root ci.sh) and the recorded deployed commit
-#      (serving) matches the target's code ⇒ exit 0, build skipped, deployed-sha file NOW HOLDS
-#      TARGET_SHA; root ci.sh must NOT force a rebuild (it gates commits, not the running app);
+#      (serving) matches the target's code ⇒ exit 0, build skipped, the TREE IS RESET TO TARGET
+#      (HEAD must describe what is serving), deployed-sha file NOW HOLDS TARGET_SHA, and a second
+#      dispatch of that same sha takes the already-at-target fast path; root ci.sh must NOT force
+#      a rebuild (it gates commits, not the running app);
 #   2. HEAD → TARGET is docs-only but the recorded deployed commit is older code (the stale-tree
 #      case) ⇒ NO skip, deployed-sha file UNCHANGED, the tree is reset to TARGET (build path);
 #   3. deployed-sha file missing / container unhealthy ⇒ NO skip, no record written.
@@ -129,9 +131,22 @@ run_case() {
         && pass "$name: root ci.sh is listed among the skipped files" \
         || fail "$name: root ci.sh is not listed among the skipped files"
     fi
-    [[ "$now_head" == "$head" ]] \
-      && pass "$name: tree was not reset (no build path taken)" \
-      || fail "$name: tree moved to $now_head — the build path ran"
+    # The skip path resets the tree to TARGET (no rebuild), so HEAD describes what is serving.
+    [[ "$now_head" == "$target" ]] \
+      && pass "$name: tree was reset to TARGET by the skip path" \
+      || fail "$name: tree is at $now_head, want $target (skip path must reset the tree)"
+
+    # …and that reset is what makes a SECOND dispatch of the same sha a fast no-op.
+    local rc2=0
+    PATH="$FIXBIN:$PATH" REPO="$REPO" TARGET_SHA="$target" \
+      bash "$script" >"$case_dir/out2" 2>&1 || rc2=$?
+    local log2
+    log2="$(cat "$case_dir"/tmp/deploy-*.log 2>/dev/null || cat "$case_dir/out2")"
+    [[ "$rc2" -eq 0 ]] && pass "$name: second dispatch exits 0" \
+      || fail "$name: second dispatch exits $rc2 (want 0)"
+    grep -q "nothing to do" <<<"$log2" \
+      && pass "$name: second dispatch of the same sha takes the fast path" \
+      || fail "$name: second dispatch did not take the already-at-target fast path"
   else
     [[ "$recorded" != "$target" ]] \
       && pass "$name: deployed-sha file was NOT set to TARGET_SHA" \

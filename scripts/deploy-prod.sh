@@ -155,6 +155,14 @@ if [ -n "$CHANGED" ]; then
       DRIFT="$(git diff --name-only "$DEPLOYED" "$TARGET_SHA" 2>/dev/null | grep -vE "$SKIP_PATTERNS" || true)"
     fi
     if [ -z "$DRIFT" ]; then
+      # Move the tree to the target as well — HEAD must describe what is serving, or the next
+      # dispatch of this SAME sha cannot take the "already at TARGET && deployed-sha matches"
+      # fast path, and every later deploy diffs from a stale base. The change is docs/CI/
+      # tooling only, so nothing is rebuilt. Record the sha ONLY after the reset succeeds.
+      log "resetting tree to $TARGET_SHORT (docs/CI/tooling only — no rebuild)"
+      git -c advice.detachedHead=false reset --hard --quiet "$TARGET_SHA" \
+        || die "could not reset the tree to $TARGET_SHORT — deployed-sha NOT recorded"
+      [ -f "$ENV_LOCAL" ] || die "$ENV_LOCAL vanished after reset — it must be gitignored"
       printf '%s' "$TARGET_SHA" > "$DEPLOYED_SHA_FILE"
       log "only docs/CI/tooling files changed — skipping build (serving code is $(git rev-parse --short "$DEPLOYED"); recorded $TARGET_SHORT as deployed):"
       printf '%s\n' "$CHANGED" | sed 's/^/    /'
