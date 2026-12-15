@@ -42,7 +42,11 @@ DB_CONTAINER="samenerp-db-1"
 TARGET_SHA="${TARGET_SHA:-}"
 START="$(date +%s)"
 PHASE="sync" # sync → built → swapped — gates only roll back once swapped
-SKIP_PATTERNS='(^docs/)|(^\.github/)|(^scripts/)|(^spec/)|(^_orch)|(^demo/)|(^driftwood/)|(\.md$)|(^samen_core/test/)|(^samen_web/test/)|(^samenerp/test/)'
+# Root CI drivers (ci.sh, ci-fast.sh) gate COMMITS, not the runtime: the Dockerfile copies
+# them into the build stage but nothing compiles them and the final image does not carry
+# them (only the release, priv dirs and entrypoint.sh). A change to them alone cannot change
+# the running app, so they belong with scripts/ and docs/ here.
+SKIP_PATTERNS='(^docs/)|(^\.github/)|(^scripts/)|(^ci\.sh$)|(^ci-fast\.sh$)|(^spec/)|(^_orch)|(^demo/)|(^driftwood/)|(\.md$)|(^samen_core/test/)|(^samen_web/test/)|(^samenerp/test/)'
 # Outside the repo so the dirty-tree guard never sees it (and /tmp clearing on a
 # reboot merely costs one redundant rebuild, never a wrong skip).
 DEPLOYED_SHA_FILE="/tmp/samenerp-deployed-sha"

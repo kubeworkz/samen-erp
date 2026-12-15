@@ -10,8 +10,9 @@
 #
 # WHAT IT PROVES — driving the REAL script, on throwaway copies of it (only the /tmp paths are
 # rewritten into the sandbox, so the real /tmp deploy log + deployed-sha file are never touched):
-#   1. HEAD → TARGET is docs-only and the recorded deployed commit (serving) matches the target's
-#      code ⇒ exit 0, build skipped, deployed-sha file NOW HOLDS TARGET_SHA;
+#   1. HEAD → TARGET is docs/CI-only (including root ci.sh) and the recorded deployed commit
+#      (serving) matches the target's code ⇒ exit 0, build skipped, deployed-sha file NOW HOLDS
+#      TARGET_SHA; root ci.sh must NOT force a rebuild (it gates commits, not the running app);
 #   2. HEAD → TARGET is docs-only but the recorded deployed commit is older code (the stale-tree
 #      case) ⇒ NO skip, deployed-sha file UNCHANGED, the tree is reset to TARGET (build path);
 #   3. deployed-sha file missing / container unhealthy ⇒ NO skip, no record written.
@@ -70,12 +71,16 @@ printf 'services: {}\n' >"$REPO/samenerp/docker-compose.prod.yml"
 printf 'SAMEN_RESEND_API_KEY=test\n' >"$REPO/samenerp/.env.production.local"
 printf 'code v1\n' >"$REPO/samenerp/app.txt"
 printf 'doc v1\n' >"$REPO/docs/a.md"
+printf '#!/usr/bin/env bash\n# gate driver v1\n' >"$REPO/ci.sh"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m c1
 C1="$(git -C "$REPO" rev-parse HEAD)"
 
+# c2 = docs + root ci.sh: both are build-skip files (the root CI drivers gate commits, not the
+# running app), so this target must still take the docs-only skip path and record its SHA.
 printf 'doc v2\n' >"$REPO/docs/a.md"
-git -C "$REPO" commit -aq -m "c2 docs only"
+printf '#!/usr/bin/env bash\n# gate driver v2\n' >"$REPO/ci.sh"
+git -C "$REPO" commit -aq -m "c2 docs + root ci.sh only"
 C2="$(git -C "$REPO" rev-parse HEAD)"
 
 printf 'code v2\n' >"$REPO/samenerp/app.txt"
@@ -119,6 +124,11 @@ run_case() {
     grep -q "skipping build" <<<"$log" \
       && pass "$name: log says the build was skipped" \
       || fail "$name: log does not say the build was skipped"
+    if [[ "$name" == "docs_only_serving_matches" ]]; then
+      grep -q "ci.sh" <<<"$log" \
+        && pass "$name: root ci.sh is listed among the skipped files" \
+        || fail "$name: root ci.sh is not listed among the skipped files"
+    fi
     [[ "$now_head" == "$head" ]] \
       && pass "$name: tree was not reset (no build path taken)" \
       || fail "$name: tree moved to $now_head — the build path ran"
