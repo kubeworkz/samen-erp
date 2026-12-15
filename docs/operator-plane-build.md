@@ -312,6 +312,13 @@ credential `23f02cef-d5b4-452f-a1cb-4e144645a246`, user `98742150-982d-4643-a111
 and one `owner` membership for `kubeworkz@github.com`; `POST /login` answered 302 to
 `/operator/accounts`, and that page answered 200.
 
+Observed 2026-12-15: the same runbook's delete path was run on a throwaway login.
+`ensure_admin!` created it, a sign-in at `/login` created one session row, and
+`remove_login.exs` printed `DELETED credential=<id>` and removed the session, membership,
+user and credential rows. `POST /login` for that email then answered 302 to
+`/login?error=1`, and the row counts returned to the baseline. The
+`kubeworkz@github.com` login was not touched.
+
 ---
 
 ## Constraints honored
