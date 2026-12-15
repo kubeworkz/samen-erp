@@ -670,6 +670,16 @@ echo "==> ci_tiers mapping regression: PASSED"
 bash "$REPO_ROOT/scripts/deploy_test.sh"
 echo "==> deploy.sh narrowing regression: PASSED"
 
+# --- deploy-prod.sh DOCS-ONLY SKIP: the deployed-sha record ------------------------------
+# A docs/CI/tooling-only deploy skips the build, so it must still record TARGET_SHA in
+# /tmp/samenerp-deployed-sha — but only when the serving image differs from the target in
+# skip-pattern files alone. A tree left ahead of the image by a failed pre-swap build must not
+# turn a docs commit into a false "deployed". Throwaway git repo + fake docker; no DB, no ssh.
+echo ""
+echo "==> Running deploy-prod docs-only skip regression (record TARGET_SHA only when the serving code matches)"
+bash "$REPO_ROOT/scripts/deploy_prod_docs_skip_test.sh"
+echo "==> deploy-prod docs-only skip regression: PASSED"
+
 # --- Seed-debris check: --self-test contract (three callers trust it) --------------------
 # scripts/check-seed-debris.sh is now called by scripts/deploy.sh, scripts/deploy-prod.sh AND
 # .github/workflows/seed-debris.yml. Both deploy gates run `--self-test` FIRST and refuse the

@@ -139,9 +139,25 @@ CHANGED="$(git diff --name-only HEAD "$TARGET_SHA" 2>/dev/null || true)"
 if [ -n "$CHANGED" ]; then
   OUTSIDE="$(printf '%s\n' "$CHANGED" | grep -vE "$SKIP_PATTERNS" || true)"
   if [ -z "$OUTSIDE" ]; then
-    log "only docs/CI/tooling files changed — skipping build:"
-    printf '%s\n' "$CHANGED" | sed 's/^/    /'
-    exit 0
+    # HEAD → TARGET is docs/CI/tooling only. That skips the BUILD, but the target may only be
+    # RECORDED as deployed when the image actually serving (the commit in DEPLOYED_SHA_FILE)
+    # differs from the target in those same skip-pattern files alone. A tree left ahead of the
+    # image by a failed pre-swap build is not proof: skipping on HEAD alone is the 2026-09-29
+    # lie the fast path above already guards against. Unknown / unhealthy ⇒ build normally.
+    DEPLOYED="$(cat "$DEPLOYED_SHA_FILE" 2>/dev/null || echo unknown)"
+    HEALTH="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null || echo absent)"
+    DRIFT="deployed-sha '$DEPLOYED' / container '$HEALTH' cannot vouch for the serving code"
+    if [ "$HEALTH" = "healthy" ] && git cat-file -e "$DEPLOYED^{commit}" 2>/dev/null; then
+      DRIFT="$(git diff --name-only "$DEPLOYED" "$TARGET_SHA" 2>/dev/null | grep -vE "$SKIP_PATTERNS" || true)"
+    fi
+    if [ -z "$DRIFT" ]; then
+      printf '%s' "$TARGET_SHA" > "$DEPLOYED_SHA_FILE"
+      log "only docs/CI/tooling files changed — skipping build (serving code is $(git rev-parse --short "$DEPLOYED"); recorded $TARGET_SHORT as deployed):"
+      printf '%s\n' "$CHANGED" | sed 's/^/    /'
+      exit 0
+    fi
+    log "only docs/CI/tooling files changed HEAD→$TARGET_SHORT, but not skipping — $DRIFT:"
+    printf '%s\n' "$DRIFT" | sed 's/^/    /'
   fi
 fi
 
