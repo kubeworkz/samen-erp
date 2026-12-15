@@ -224,6 +224,94 @@ operator-only menu; the Gridworkz membership gave one row, `Gridworkz`, with the
 orgs' names and ids absent from the sidebar; removal restored the baseline counts (7 users,
 8 memberships) and the empty menu.
 
+## Create an operator-console login (repeatable)
+
+`Samenerp.Seeds.ensure_admin!/1` is the one write path. It resolves the credential by the
+current blind-index key for the email. When none exists it creates a credential (password
+hashed, `verified_at` set — no email round-trip is needed to sign in), an operator-org
+`User` that points at it, and an `owner` membership (`owner` maps to the `operator_admin`
+role in `Samenerp.OperatorAuthz`). It is idempotent and it NEVER resets the password of an
+existing credential.
+
+Sign-in is email + password only (no GitHub OAuth). A non-mailbox address, such as one at
+`github.com`, signs in fine; verify and reset email just do not arrive there.
+
+1. Write `create_login.exs` on the server. Keep it mode 600 — the file carries the password.
+   The password must be at least 8 characters (or use `openssl rand -hex 16`):
+
+   ```elixir
+   {:ok, _} = Application.ensure_all_started(:samenerp)
+
+   {:ok, %{org: org, user: user, credential: cred}} =
+     Samenerp.Seeds.ensure_admin!(
+       email: "kubeworkz@github.com",
+       password: "<the password>",
+       first_name: "Kubeworkz",
+       last_name: "Admin"
+     )
+
+   IO.puts("OK org=#{org.id} user=#{user.id} credential=#{cred.id}")
+   ```
+
+2. Run it, then remove the file from the container and from the server:
+
+       chmod 600 create_login.exs
+       docker cp create_login.exs samenerp-app-1:/app/create_login.exs
+       docker exec -e PHX_SERVER=false samenerp-app-1 \
+         /app/samenerp/bin/samenerp eval 'Code.eval_file("/app/create_login.exs")'
+       docker exec -u root samenerp-app-1 rm -f /app/create_login.exs
+       rm -f create_login.exs
+
+   Expect `OK org=0f000000-0000-4000-8000-0000000000aa user=<id> credential=<id>`.
+
+3. Sign in at `/login` with that email and password. Expect `POST /login` → 302 to
+   `/operator/accounts`, then 200 with the accounts list. The "Act as a tenant →" switcher
+   stays hidden until the user also holds a tenant membership (see the runbook above).
+
+4. **Delete the login.** To reset the password, delete the login first and repeat steps 1–2
+   with a new password (`ensure_admin!/1` leaves an existing credential's password
+   untouched). `remove_login.exs` deletes one email's login in foreign-key order —
+   sessions, auth tokens, user identities, then memberships, the user, the credential:
+
+   ```elixir
+   {:ok, _} = Application.ensure_all_started(:samenerp)
+   alias Samenerp.Operator, as: Op
+   require Ash.Query
+
+   email = "kubeworkz@github.com"
+   {:ok, bidx} = Samen.Auth.BlindIndex.compute(email)
+
+   creds = Op.Credential |> Ash.Query.filter(email_bidx == ^bidx) |> Ash.read!(authorize?: false)
+
+   for cred <- creds do
+     for mod <- [Op.Session, Op.AuthToken, Op.UserIdentity],
+         row <- Ash.read!(mod |> Ash.Query.filter(credential_id == ^cred.id), authorize?: false) do
+       Ash.destroy!(row, authorize?: false)
+     end
+
+     users = Op.User |> Ash.Query.filter(credential_id == ^cred.id) |> Ash.read!(authorize?: false)
+
+     for user <- users do
+       for m <- Ash.read!(Op.Membership |> Ash.Query.filter(user_id == ^user.id), authorize?: false) do
+         Ash.destroy!(m, authorize?: false)
+       end
+
+       Ash.destroy!(user, authorize?: false)
+     end
+
+     Ash.destroy!(cred, authorize?: false)
+     IO.puts("DELETED credential=#{cred.id}")
+   end
+   ```
+
+   Run it the same way as step 2, with `remove_login.exs` in place of `create_login.exs`.
+   An email with no login prints nothing; an existing login prints `DELETED credential=<id>`.
+
+Observed 2026-12-15 on `samenerp.kubeworkz.io` (commit `1ddc029e`): `ensure_admin!` created
+credential `23f02cef-d5b4-452f-a1cb-4e144645a246`, user `98742150-982d-4643-a111-fe0b484e4a31`
+and one `owner` membership for `kubeworkz@github.com`; `POST /login` answered 302 to
+`/operator/accounts`, and that page answered 200.
+
 ---
 
 ## Constraints honored
